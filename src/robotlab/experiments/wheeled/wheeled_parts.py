@@ -52,6 +52,7 @@ from ..common.run_setup import PreparedWorld
 from ..common.sensor_pipeline import SensorPipeline, TruthSnapshot
 from ..harness.algorithm_debug import AlgorithmDebugLog
 from ..harness.algorithms import AlgorithmStack, build_algorithm_stack
+from ..harness.replay_log import ReplayRecorder, build_replay_recorder
 from ..harness.run_evaluation import RunEvaluation
 from .controllers import build_wheeled_controller
 from .opponent_parts import build_opponents, opponent_period_ns
@@ -91,11 +92,13 @@ class WheeledRun:
 
 @dataclass(frozen=True)
 class Algorithms:
-    """The estimator and controller plug-ins, and their debug log."""
+    """The estimator and controller plug-ins, their debug log, and the
+    recording for ``robotlab-replay`` (None when off)."""
 
     stack: AlgorithmStack
     controller: Any | None
     debug: AlgorithmDebugLog
+    replay: ReplayRecorder | None
 
 
 @dataclass(frozen=True)
@@ -181,6 +184,7 @@ def build_wheeled_parts(run: WheeledRun) -> WheeledParts:
         stack=algorithms.stack,
         controller=algorithms.controller,
         debug=algorithms.debug,
+        replay=algorithms.replay,
         health=_build_health(run, models),
         evaluation=_build_evaluation(run, pipeline),
         laps=LapTimer(track) if track else None,
@@ -221,11 +225,15 @@ def _build_algorithms(run: WheeledRun, pipeline: SensorPipeline) -> Algorithms:
         pipeline.bus_kinds(),
         rotor_mode=False,
         log=debug,
+        need_bus=settings["algorithms"]["record_bus"] != "off",
         wheeled=run.nominal,
         track=reference_track(settings, prepared.scene),
     )
     controller = build_wheeled_controller(settings, stack.context, run.args.keyboard)
-    return Algorithms(stack=stack, controller=controller, debug=debug)
+    replay = build_replay_recorder(
+        prepared.output, settings, stack.context, run.vehicle.mass_kg * GRAVITY_MPS2
+    )
+    return Algorithms(stack=stack, controller=controller, debug=debug, replay=replay)
 
 
 def reference_track(settings: dict[str, Any], scene: dict[str, Any]) -> Track | None:

@@ -2,9 +2,10 @@
 
 Uses files that every run writes: ``telemetry.jsonl`` (true motion),
 ``commands.jsonl`` (wanted position and rotor thrust), and, with an
-estimator, ``estimates.jsonl``. MuJoCo runs (bipeds) name the columns of
+estimator, ``estimates.jsonl``. Cars also have ``track.json``: the line to
+follow, from the race track or the route. MuJoCo runs (bipeds) name the columns of
 ``telemetry.jsonl`` differently; both are read. What a run does not have is left out: cars
-have no wanted position here, for example.
+have no wanted position at each moment, for example.
 """
 
 from collections.abc import Sequence
@@ -17,9 +18,13 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.spatial.transform import Rotation
 
+from ...core.track import Track
 from ...visualization.flight_plots import (
     ERROR,
     ESTIMATE,
+    LINE,
+    SPEED,
+    STEER,
     THRUST,
     TILT,
     TIME_GRAPHS,
@@ -29,6 +34,10 @@ from ...visualization.flight_plots import (
 )
 
 Array = NDArray[np.float64]
+# Speed is averaged over this time, to hide the steps of the recording.
+SPEED_WINDOW_S = 0.05
+# Comparing positions with a long line is slow, so not every sample is used.
+LINE_INTERVAL_S = 0.02
 
 
 @dataclass(frozen=True)
@@ -82,6 +91,9 @@ def load_curves(run: Path, name: str, shown: TimeRange) -> FlightCurves:
     time, position, attitude = _motion(telemetry)
     curves = {TILT: Curve(time, _tilt_deg(attitude))}
     commands = _rows(run / "commands.jsonl")
+    line = _track(run)
+    if line is not None:
+        curves[LINE] = _line_distance(time, position, line)
     wanted = _wanted(time, commands)
     if wanted is not None:
         curves[ERROR] = Curve(time, np.linalg.norm(position - wanted, axis=1))
@@ -91,6 +103,8 @@ def load_curves(run: Path, name: str, shown: TimeRange) -> FlightCurves:
             np.array([row["time"] for row in thrusts], float),
             np.array([max(row["thrust_n"]) for row in thrusts], float),
         )
+    else:
+        curves.update(_driving(time, position, commands))
     estimate = _estimate_error(time, position, _rows(run / "estimates.jsonl"))
     if estimate is not None:
         curves[ESTIMATE] = estimate
@@ -100,7 +114,7 @@ def load_curves(run: Path, name: str, shown: TimeRange) -> FlightCurves:
     return FlightCurves(
         name=name,
         path_m=position[inside, :2],
-        wanted_path_m=None if wanted is None else wanted[inside, :2],
+        wanted_path_m=_wanted_path(wanted, line, inside),
         over_time=_within(curves, shown),
         max_rotor_thrust_n=_rotor_limit(run),
     )
@@ -147,6 +161,54 @@ def _wanted(time_s: Array, commands: list[dict[str, Any]]) -> Array | None:
     return np.stack(axes, axis=1)
 
 
+def _track(run: Path) -> Track | None:
+    path = run / "track.json"
+    if not path.is_file():
+        return None
+    return Track.from_scene({"track": json.loads(path.read_text())})
+
+
+def _wanted_path(
+    wanted: Array | None, line: Track | None, inside: NDArray[np.bool_]
+) -> Array | None:
+    """The dashed line in the path graph: the mission, else the track."""
+    if wanted is not None:
+        return wanted[inside, :2]
+    return None if line is None else line.points
+
+
+def _line_distance(time_s: Array, position: Array, line: Track) -> Curve:
+    """Distance to the nearest point of the line, seen from above."""
+    slots = np.floor((time_s - time_s[0]) / LINE_INTERVAL_S + 1e-6)
+    rows = np.flatnonzero(np.diff(slots, prepend=-1))
+    parts = np.array_split(rows, len(rows) // 1000 + 1)  # to save memory
+    distance = [np.abs(line.project(position[part, :2]).lateral_m) for part in parts]
+    return Curve(time_s[rows], np.concatenate(distance))
+
+
+def _driving(
+    time_s: Array, position: Array, commands: list[dict[str, Any]]
+) -> dict[str, Curve]:
+    """Speed over the ground, and the steering the controller asked for (the
+    front left wheel; + is left), for robots without rotors."""
+    curves = {}
+    half = SPEED_WINDOW_S / 2
+    middle = time_s[(time_s >= time_s[0] + half) & (time_s <= time_s[-1] - half)]
+    if len(middle):
+        moved = [
+            np.interp(middle + half, time_s, axis)
+            - np.interp(middle - half, time_s, axis)
+            for axis in position[:, :2].T
+        ]
+        curves[SPEED] = Curve(middle, np.hypot(*moved) / SPEED_WINDOW_S)
+    steering = [row for row in commands if row.get("steer_angle_rad")]
+    angles = np.array([row["steer_angle_rad"][0] for row in steering], float)
+    if np.any(angles):  # skid-steered robots never turn a wheel
+        at = np.array([row["time"] for row in steering], float)
+        curves[STEER] = Curve(at, np.degrees(angles))
+    return curves
+
+
 def _estimate_error(
     time_s: Array, position: Array, estimates: list[dict[str, Any]]
 ) -> Curve | None:
@@ -181,7 +243,7 @@ def _within(curves: dict[str, Curve], shown: TimeRange) -> dict[str, Curve]:
 def table(flights: Sequence[FlightCurves]) -> str:
     """Typical (root mean square) and largest value of every curve."""
     width = max(len(f.name) for f in flights) + 2
-    lines = [f"{'':<22}{'run':<{width}}{'typical':>9}{'largest':>9}"]
+    lines = [f"{'':<27}{'run':<{width}}{'typical':>9}{'largest':>9}"]
     for graph in TIME_GRAPHS:
         title = graph
         for flight in flights:
@@ -190,7 +252,7 @@ def table(flights: Sequence[FlightCurves]) -> str:
             values = flight.over_time[graph].values
             typical = float(np.sqrt(np.mean(values**2)))
             lines.append(
-                f"{title:<22}{flight.name:<{width}}{typical:>9.3f}{values.max():>9.3f}"
+                f"{title:<27}{flight.name:<{width}}{typical:>9.3f}{np.abs(values).max():>9.3f}"
             )
             title = ""
     return "\n".join(lines)

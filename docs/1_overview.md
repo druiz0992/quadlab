@@ -93,7 +93,7 @@ src/robotlab/
 │   └── barometer.py, airspeed.py, optical_flow.py, battery_monitor.py,
 │                           #   esc_telemetry.py, wheel_encoders.py, joint_encoders.py
 ├── dynamics/               # Models of motion as formulas, with derivatives (model.py,
-│                           #   rotation.py), the drone (multirotor.py), a pendulum
+│                           #   rotation.py), the drone (multirotor.py), the car (car.py), a pendulum
 │                           #   (examples/), comparison with a flight (flight_check.py)
 ├── estimation/
 │   ├── interface.py        # StateEstimator plug-in contract, Innovation

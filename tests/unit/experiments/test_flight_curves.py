@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from robotlab.core.track import Track
 from robotlab.experiments.harness.flight_curves import (
     TimeRange,
     load_curves,
@@ -16,6 +17,9 @@ from robotlab.experiments.harness.flight_curves import (
 from robotlab.visualization.flight_plots import (
     ERROR,
     ESTIMATE,
+    LINE,
+    SPEED,
+    STEER,
     THRUST,
     TILT,
     draw_flights,
@@ -79,13 +83,29 @@ def test_time_range_cuts_every_curve(tmp_path: Path) -> None:
         TimeRange(3, 2)
 
 
-def test_a_run_without_commands_shows_only_its_motion(tmp_path: Path) -> None:
+def test_a_car_shows_line_speed_and_steering(tmp_path: Path) -> None:
     run = _flight(tmp_path / "car")
     (run / "estimates.jsonl").unlink()
-    _write(run / "commands.jsonl", [dict(time=0.0, drive_torque_nm=[1.0])])
+    commands = [dict(time=t, steer_angle_rad=[-0.1, 0.0]) for t in (0.0, 1.0)]
+    _write(run / "commands.jsonl", commands)
+    track = Track.from_route([[-1, 0], [5, 0]], 4.0)
+    (run / "track.json").write_text(json.dumps(track.to_json()))
     flight = load_curves(run, "car", TimeRange())
-    assert set(flight.over_time) == {TILT} and flight.wanted_path_m is None
-    assert len(draw_flights([flight]).subfigs[1].axes) == 1
+    assert set(flight.over_time) == {LINE, SPEED, STEER, TILT}
+    np.testing.assert_allclose(flight.over_time[LINE].values, 0.3)
+    np.testing.assert_allclose(flight.over_time[SPEED].values, 1.0)
+    np.testing.assert_allclose(flight.over_time[STEER].values, np.degrees(-0.1))
+    assert flight.wanted_path_m is not None
+    np.testing.assert_array_equal(flight.wanted_path_m, track.points)
+    assert len(draw_flights([flight]).subfigs[1].axes) == 4
+
+
+def test_a_skid_steered_robot_without_a_track(tmp_path: Path) -> None:
+    run = _flight(tmp_path / "rover")
+    (run / "estimates.jsonl").unlink()
+    _write(run / "commands.jsonl", [dict(time=0.0, steer_angle_rad=[0.0, 0.0])])
+    flight = load_curves(run, "rover", TimeRange())
+    assert set(flight.over_time) == {SPEED, TILT} and flight.wanted_path_m is None
 
 
 def test_a_biped_run_can_be_read(tmp_path: Path) -> None:

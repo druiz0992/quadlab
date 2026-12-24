@@ -1,4 +1,4 @@
-"""Does a model move like the robot did in a recorded flight?
+"""Does a model move like the robot did in a recorded flight or drive?
 
 The flight is cut into short windows. In each, the model starts in the true
 state and gets the true inputs. At the end, its change is compared with the

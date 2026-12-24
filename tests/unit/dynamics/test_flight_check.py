@@ -14,10 +14,17 @@ from robotlab.dynamics import DynamicsModel  # noqa: E402
 from robotlab.dynamics.examples.pendulum import pendulum_model  # noqa: E402
 from robotlab.dynamics.flight_check import FlightSignals, check_model  # noqa: E402
 from robotlab.experiments.harness.model_check import (  # noqa: E402
+    CAR_MODEL,
+    default_model,
+)
+from robotlab.experiments.harness.recorded_signals import (  # noqa: E402
     body_rates,
-    load_flight,
+    load_signals,
     rotor_thrust,
 )
+
+from robotlab.experiments.harness.replay_log import ReplayRecorder  # noqa: E402
+from robotlab.testing.plugins import nominal_wheeled, synthetic_context  # noqa: E402
 
 
 def _swing() -> FlightSignals:
@@ -81,13 +88,44 @@ def test_rotor_thrust_follows_the_command_with_the_motor_delay() -> None:
 
 def test_a_flight_without_recording_says_how_to_make_one(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="record_model_check.json"):
-        load_flight(tmp_path, 1.0)
-    header = dict(
-        format="robotlab-replay",
-        version=1,
-        settings={"robot": {"kind": "car"}},
-        context=None,
+        load_signals(tmp_path, 1.0)
+
+
+def test_a_recorded_drive_gives_the_motion_seen_from_above(tmp_path: Path) -> None:
+    """A car in a left circle: 10 m/s forward, 0.5 rad/s, for 4 s."""
+    vehicle = nominal_wheeled("car")
+    settings = {"robot": {"kind": "car"}}
+    context = synthetic_context(wheeled=vehicle)
+    recorder = ReplayRecorder(
+        tmp_path / "replay.jsonl", "light", settings, context, 6867.0
     )
-    (tmp_path / "replay.jsonl").write_text(json.dumps(header) + "\n")
-    with pytest.raises(ValueError, match="Only drone flights"):
-        load_flight(tmp_path, 1.0)
+    wheels = []
+    for k in range(2001):
+        time, yaw = k * 0.002, k * 0.001
+        recorder.on_truth(
+            round(time * 1e9),
+            [20 * np.sin(yaw), 20 * (1 - np.cos(yaw)), 0.4],
+            [10 * np.cos(yaw), 10 * np.sin(yaw), 0],
+            [0, 0, np.sin(yaw / 2), np.cos(yaw / 2)],
+            (np.zeros(3), np.zeros(3)),
+        )
+        if k % 10 == 0:
+            angles, force = [0.1, 0.12, 0, 0], [0, 0, time, time]
+            wheels.append(dict(time=time, steer_rad=angles, longitudinal_n=force))
+    recorder.close()
+    (tmp_path / "wheels.jsonl").write_text(
+        "".join(json.dumps(w) + "\n" for w in wheels)
+    )
+    context, drive = load_signals(tmp_path, 1.0)
+    assert context.wheeled == vehicle
+    np.testing.assert_allclose(np.diff(drive.time_s), 0.02)
+    np.testing.assert_allclose(
+        drive.values["velocity_body"], [[10, 0]] * 150, atol=1e-9
+    )
+    np.testing.assert_allclose(drive.values["yaw_rate"], 0.5, atol=1e-6)
+    np.testing.assert_allclose(drive.values["yaw"][:, 0], drive.time_s / 2, atol=1e-9)
+    np.testing.assert_allclose(drive.values["steering"], 0.11)
+    # Two wheels push; the mean of an interval is its middle.
+    middle = 2 * (drive.time_s[:-1] + 0.01)
+    np.testing.assert_allclose(drive.values["wheel_force"][:-1, 0], middle)
+    assert default_model(context) == CAR_MODEL

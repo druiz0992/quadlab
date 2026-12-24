@@ -62,6 +62,7 @@ def _setup(loop: Any, metrics: dict[str, Any]) -> dict[str, Any]:
         algorithms=_wheeled_algorithms(settings, parts),
         sensor_bus=parts.stack.bus.summary() if parts.stack.bus is not None else None,
         algorithm_debug_entries=parts.debug.entries,
+        replay=parts.replay.summary() if parts.replay is not None else None,
         metrics=metrics,
         drone_config_sha256=config.content_hash,
     )

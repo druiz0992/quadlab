@@ -4,7 +4,9 @@ With ``algorithms.record_bus`` set to ``light`` (every stream except camera
 and lidar) or ``all``, a Gazebo run writes ``replay.jsonl``:
 
 - line 1, the header: format and version, the resolved settings, the true
-  vehicle weight, and the ``AlgorithmContext`` the plug-ins were given;
+  vehicle weight, and the ``AlgorithmContext`` the plug-ins were given.
+  ``extra_context`` has the parts that ``AlgorithmContext`` itself does not
+  write (``EXTRA_CONTEXT``), if the run has any: a car's wheels, the track;
 - then events in the exact order the mission processed them:
   ``{"event": "sample", "kind", "now_ns", "sample"}`` for each sample the
   sensor bus delivered (``now_ns`` = bus time at delivery), and
@@ -18,6 +20,8 @@ estimator and scores it against the truth exactly as the live run would.
 Truth lines are never given to an estimator.
 """
 
+from collections.abc import Mapping
+from dataclasses import replace
 import json
 from pathlib import Path
 from typing import Any, TextIO
@@ -27,11 +31,12 @@ from numpy.typing import ArrayLike
 
 from ...core.algorithms import AlgorithmContext
 from ...core.measurements import EstimatedState, Sample
-from ...core.serialization import encode
+from ...core.serialization import decode, encode
 from ...simulation.gazebo.config import RECORD_MODES
 
 FORMAT = "robotlab-replay"
 VERSION = 1
+EXTRA_CONTEXT = ("wheeled", "track", "course")
 HEAVY_STREAMS = frozenset({"camera", "lidar"})
 
 
@@ -62,6 +67,27 @@ def _listed(value: Any) -> Any:
     return None if value is None else value.tolist()
 
 
+def recorded_context(header: Mapping[str, Any]) -> AlgorithmContext:
+    """The ``AlgorithmContext`` of a recording, without its debug log."""
+    extra = header.get("extra_context", {})
+    return replace(
+        decode(header["context"]), **{name: decode(extra[name]) for name in extra}
+    )
+
+
+def build_replay_recorder(
+    output: Path,
+    settings: dict[str, Any],
+    context: AlgorithmContext,
+    weight_n: float,
+) -> "ReplayRecorder | None":
+    """The recorder of a run in ``output``, or None if recording is off."""
+    mode = settings["algorithms"]["record_bus"]
+    if mode == "off":
+        return None
+    return ReplayRecorder(output / "replay.jsonl", mode, settings, context, weight_n)
+
+
 class ReplayRecorder:
     """Write ``replay.jsonl`` (see module docs); ``mode`` is light or all."""
 
@@ -80,6 +106,11 @@ class ReplayRecorder:
         self.samples = 0
         self.truth_samples = 0
         self.skipped: dict[str, int] = {}
+        extra = {
+            name: encode(getattr(context, name))
+            for name in EXTRA_CONTEXT
+            if getattr(context, name) is not None
+        }
         self._write(
             dict(
                 format=FORMAT,
@@ -87,6 +118,7 @@ class ReplayRecorder:
                 settings=settings,
                 weight_n=weight_n,
                 context=encode(context),
+                **({"extra_context": extra} if extra else {}),
             )
         )
 

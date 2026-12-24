@@ -31,7 +31,7 @@ from .algorithm_debug import AlgorithmDebugLog
 from .algorithms import build_estimator
 from .batch import nested
 from ..common.mission import MissionRunner
-from .replay_log import FORMAT, VERSION, estimate_record
+from .replay_log import FORMAT, VERSION, estimate_record, recorded_context
 from .run_evaluation import RunEvaluation
 
 
@@ -118,7 +118,7 @@ def replay(
     recorded, migrated = migrate_settings(header["settings"])
     settings = replay_settings(recorded, overrides or {}, output)
     debug = AlgorithmDebugLog(output / "algorithm-debug.jsonl")
-    context = replace(decode(header["context"]), log=debug)
+    context = replace(recorded_context(header), log=debug)
     estimator = build_estimator(settings, context)
     if estimator is None:
         raise ValueError("No estimator: set algorithms.estimator")

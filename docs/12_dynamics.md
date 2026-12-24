@@ -9,7 +9,7 @@ You write the formulas once. RobotLab then gives you:
 - the derivatives (Jacobians and second derivatives), without working them out by hand;
 - simulation steps;
 - the formulas as limits for an optimisation;
-- a check against a real Gazebo flight.
+- a check against a real Gazebo flight or drive.
 
 RobotLab has **no** LQR, MPC, or planner. Those are yours to write.
 
@@ -123,6 +123,31 @@ error with
 For your own model, name the quaternions: `DynamicsModel(..., quaternions=("attitude",))`.
 `dynamics/rotation.py` has the formulas for them.
 
+## The car model
+
+`dynamics/car.py` describes a car on flat ground: `car_model(context)`. It is the classic
+**bicycle model**: the two front wheels become one wheel, and so do the two rear wheels.
+
+| Part | Meaning |
+| --- | --- |
+| State `position` | World x and y (m) |
+| State `yaw` | Direction (rad): 0 along x, + turns left |
+| State `velocity_body` | Forward and left (m/s) |
+| State `yaw_rate` | Turn rate (rad/s), + is left |
+| Input `steering` | Angle of the front wheels (rad), + is left |
+| Input `wheel_force` | Force of all tyres along the car (N): + drives, − brakes |
+
+It has tyres that slip, less grip to the side while driving or braking hard, weight that
+moves to the front or rear, downforce, and air drag. It has no attitude, so you can use
+`linearize` directly for LQR.
+
+Your controller must turn `wheel_force` into motor torques: force × tyre radius, divided
+over the driven wheels.
+
+It leaves out hills, slow actuators, and grass or gravel. It is only for cars that steer
+with their front wheels: the tractor steers with all four, and the rover with none.
+For those, copy the file and change the formulas.
+
 ## Check your model against a flight
 
 A wrong sign in the model looks like a bad controller. So check the model first:
@@ -136,10 +161,19 @@ robotlab-check-model outputs/model-flight
 robotlab-check-model outputs/model-flight --model mypkg.my_model:my_model
 ```
 
+For a car, `record_replay.json` is enough:
+
+```bash
+robotlab --robot car --headless --scene worlds/airfield.json \
+  --config configs/scenarios/route_airfield.json \
+  --config configs/algorithms/record_replay.json --duration 40 --output outputs/car-drive
+robotlab-check-model outputs/car-drive
+```
+
 `my_model` is a function that gets the `context` and returns your `DynamicsModel`.
 
-The flight is cut into pieces of 0.1 s (`--window`). In each, the model starts at the true
-state and gets the true thrust. Then its change is compared with the real change:
+The run is cut into pieces of 0.1 s, or 0.5 s for a car (`--window`). In each, the model starts at the true
+state and gets the true inputs. Then its change is compared with the real change:
 
 ```text
 state         axis      change     error   corr.  verdict
@@ -154,15 +188,19 @@ body_rates    x         0.0106    0.0015    0.99  good
 | `wrong sign?` | The model moves the opposite way |
 | `hardly moved` | This flight says nothing about this axis. Fly something else |
 
-- Use the names of the drone model for your states and inputs. Your model may have fewer
+- Use the names of the drone or car model for your states and inputs. Your model may have fewer
   states: `attitude` can also be an input, for example.
-- The thrust already includes the motor delay, so the check does not blame your model for it.
+- A drone's thrust already includes the motor delay, so the check does not blame your model for it.
 - Battery, ground effect, and payload are not in that thrust.
-- Only drone flights can be checked.
+- Two-legged robots can't be checked.
 
 **Example:** without rotor drag, the drone model had errors in the tilt rates of five times
 the real change. With it, 14%. In gusty wind the check says `inaccurate`, and it is right:
 the model has no wind.
+
+**Example:** on the airfield route the car model is within 4% on every axis, over 0.5 s. On the
+race circuit the sideways speed is the weakest, at up to 15%. Over only 0.1 s it is 28% off
+there: it changes by just a few cm/s in that time, so small bounces of the body count.
 
 ## Files
 
@@ -171,6 +209,8 @@ the model has no wind.
 | `dynamics/model.py` | `DynamicsModel`: formulas in, numbers and derivatives out |
 | `dynamics/rotation.py` | Quaternion formulas |
 | `dynamics/multirotor.py` | The drone |
+| `dynamics/car.py` | The car |
 | `dynamics/examples/pendulum.py` | The pendulum |
 | `dynamics/flight_check.py` | Compares a model with a flight |
-| `experiments/harness/model_check.py` | Reads the flight from a run folder |
+| `experiments/harness/recorded_signals.py` | Reads the true motion from a run folder |
+| `experiments/harness/model_check.py` | Chooses the model, and prints the table |

@@ -259,6 +259,16 @@ from robotlab.testing.plugins import check_wheeled_controller
 report = check_wheeled_controller(MyController, {"gain": 1.0}, kind="tractor")
 ```
 
+**Using a model:** LQR and MPC need formulas for how the car moves.
+[12 Dynamics models](12_dynamics.md#the-car-model) has them, with their derivatives.
+
+**Testing filters without driving again:** record a drive with
+`--config configs/algorithms/record_replay.json`, then use
+[`robotlab-replay`](7_experiments.md#offline-replay).
+
+**Comparing drives:** [`robotlab-plot`](7_experiments.md#comparing-flights-in-a-picture) shows the path,
+the distance from the line, speed, and steering.
+
 ## Outputs
 
 Besides the shared artifacts ([2 Simulation](2_simulation.md#run-artifacts)):
@@ -267,6 +277,7 @@ Besides the shared artifacts ([2 Simulation](2_simulation.md#run-artifacts)):
 | --- | --- |
 | `commands.jsonl` | per control tick: accepted drive/brake/steer, `limited` wheels, requested values when they differ, driver input |
 | `wheels.jsonl` | 50 Hz: per wheel contact, compression, normal load, longitudinal/lateral force, slip ratio and angle, speed, steering angle, delivered torque, friction scale; the chassis wrench |
+| `track.json` | The race track or route: its line, width, and whether it is a loop |
 | `summary.json` | `robot`, `control_ticks`, `limited_commands`, `wrench_messages`, `max_speed_mps`, `wheel_encoders`, and the shared entries |
 
 Rerun shows the live wheels, surface zones, and the tabs Vehicle, Wheels,

@@ -32,6 +32,7 @@ pytestmark = pytest.mark.skipif(
     reason="requires native Gazebo transport and physics (ROBOTLAB_TEST_GAZEBO=1)",
 )
 
+WHEEL_FILTER = "robotlab.estimation.examples.wheel_odometry_filter:WheelOdometryFilter"
 FAST = {"simulation": {"real_time_factor": 0}}
 CRUISE = {
     **FAST,
@@ -453,3 +454,30 @@ def test_observer_estimator_runs_beside_the_primary(tmp_path):
     assert summary["algorithms"]["observers"]["twin"]["estimates"] >= 290
     assert summary["metrics"]["observers"]["twin"] == summary["metrics"]["estimation"]
     assert (run_dir / "comparison.md").exists()
+
+
+def test_a_recorded_drive_replays_and_the_car_model_fits(tmp_path):
+    """The race car on the circuit: ``record_bus`` works for wheeled robots,
+    and the formulas of dynamics/car.py move like Gazebo."""
+    from robotlab.experiments.harness.model_check import check_run
+    from robotlab.experiments.harness.replay import replay
+
+    algorithms = dict(
+        controller="track_follower",
+        estimator="filter",
+        estimator_options={"filter": WHEEL_FILTER},
+        record_bus="light",
+    )
+    layer = {**FAST, "algorithms": algorithms}
+    summary, _ = drive(tmp_path, "car", layer, 15, "worlds/race_circuit.json")
+    assert summary["replay"]["truth_samples"] == 3751  # 250 Hz
+    replay(tmp_path / "run" / "replay.jsonl", tmp_path / "again")
+    live, again = (
+        (tmp_path / side / "estimates.jsonl").read_bytes() for side in ("run", "again")
+    )
+    assert live == again
+    assert (tmp_path / "run" / "track.json").is_file()
+
+    pytest.importorskip("casadi")
+    checks = check_run(tmp_path / "run")
+    assert {c.verdict for c in checks} <= {"good", "hardly moved"}

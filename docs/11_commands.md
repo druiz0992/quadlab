@@ -308,6 +308,15 @@ robotlab --headless --control-mode rotor-thrust \
 robotlab-check-model outputs/model-flight
 ```
 
+The same for a car. The recording also works with `robotlab-replay`:
+
+```bash
+robotlab --robot car --headless --scene worlds/airfield.json \
+  --config configs/scenarios/route_airfield.json \
+  --config configs/algorithms/record_replay.json --duration 40 --output outputs/car-drive
+robotlab-check-model outputs/car-drive
+```
+
 Compare up to three finished flights in one picture:
 
 ```bash

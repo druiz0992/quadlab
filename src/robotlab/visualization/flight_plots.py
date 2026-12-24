@@ -25,8 +25,11 @@ RUN_COLORS = ("#2a78d6", "#eb6834", "#1baf7a")
 MAX_RUNS = len(RUN_COLORS)
 SURFACE, INK, MUTED, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e4e3df"
 ERROR, TILT = "Position error (m)", "Tilt (°)"
+LINE, SPEED, STEER = "Distance from the line (m)", "Speed (m/s)", "Steering (°)"
 THRUST, ESTIMATE = "Strongest rotor (N)", "Estimate error (m)"
-TIME_GRAPHS = (ERROR, TILT, THRUST, ESTIMATE)
+TIME_GRAPHS = (ERROR, LINE, SPEED, STEER, TILT, THRUST, ESTIMATE)
+# Graphs that also have values below zero: + is left.
+SIGNED_GRAPHS = (STEER,)
 
 
 @dataclass(frozen=True)
@@ -110,7 +113,10 @@ def _draw_graph(ax: "Axes", graph: str, flights: Sequence[FlightCurves]) -> None
             ax.plot(curve.time_s, curve.values, color=color, linewidth=1.6)
     if graph == THRUST:
         _draw_limit(ax, flights)
-    ax.set_ylim(bottom=0)
+    if graph in SIGNED_GRAPHS:
+        ax.axhline(0, color=MUTED, linewidth=1)
+    else:
+        ax.set_ylim(bottom=0)
     _style(ax, graph)
 
 

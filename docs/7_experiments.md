@@ -437,6 +437,8 @@ robotlab-plot outputs/builtin outputs/my-controller --output outputs/compare.png
 | --- | --- |
 | Path from above | Cut corners. The dashed line is the wanted path |
 | Position error | Peaks after a turn: overshoot, or reacting late |
+| Distance from the line | Cars with a track or a route: how well they follow it |
+| Speed, steering | Cars: braking too early, or a nervous steering wheel |
 | Tilt | Fast up and down: the controller shakes |
 | Strongest rotor | How close the motors come to their limit (the grey line) |
 | Estimate error | How wrong the estimator was, if there was one |
@@ -447,8 +449,8 @@ It also prints the typical (root mean square) and the largest value of each.
   Use it when the start of a flight makes the rest look flat.
 - The file ending chooses the format: `.png`, `.svg`, or `.pdf`. An existing picture is
   overwritten; without `--output` it is `outputs/plot.png`.
-- A graph without data is left out. Wheeled and two-legged robots show the
-  path and the tilt.
+- A graph without data is left out. Position error and rotor thrust are for
+  drones. Two-legged robots show their path, speed, and tilt.
 - Fly the same mission in [lockstep](2_simulation.md#lockstep-simulation), or you compare
   luck.
 - For one flight in detail use Rerun. For more than three, use
@@ -504,6 +506,8 @@ verdict:
 - For aerobatics, raise `flip_tilt_deg` or `flip_duration_s`.
 
 ## Offline replay
+
+For drones and wheeled robots.
 
 Record one flight, and run your estimator on it as often as you like, without Gazebo. A
 30 s flight takes about 2 s. The [tutorial](10_first_filter.md) shows it step by step.

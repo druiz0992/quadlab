@@ -74,6 +74,14 @@ class Track:
         points = np.asarray(track.get("centreline_m", []), float)
         return cls(tuple(map(tuple, points.tolist())), float(width), closed)
 
+    def to_json(self) -> dict[str, Any]:
+        """The scene's ``track`` entry, which ``from_scene`` reads again."""
+        return dict(
+            centreline_m=[list(point) for point in self.centreline_m],
+            width_m=self.width_m,
+            closed=self.closed,
+        )
+
     @classmethod
     def from_route(
         cls,

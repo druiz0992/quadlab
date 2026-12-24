@@ -1,31 +1,30 @@
-"""Command line to compare a dynamics model with a flight (docs/12_dynamics.md)."""
+"""Command line to compare a dynamics model with a recorded run (docs/12_dynamics.md)."""
 
 import argparse
 from pathlib import Path
 
-from ..experiments.harness.model_check import DEFAULT_MODEL, check_run, report
+from ..experiments.harness.model_check import check_run, report
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Compare a dynamics model with a recorded drone flight"
+        description="Compare a dynamics model with a recorded drone flight or drive"
     )
-    parser.add_argument("run", help="Folder of a flight with replay.jsonl")
+    parser.add_argument("run", help="Folder of a run with replay.jsonl")
     parser.add_argument(
         "--model",
-        default=DEFAULT_MODEL,
         help="package.module:function that returns a DynamicsModel "
-        "(default: the drone model)",
+        "(default: the ready model of the robot)",
     )
     parser.add_argument(
         "--window",
         type=float,
-        default=0.1,
         metavar="SECONDS",
-        help="How far the model predicts before it is compared (default 0.1)",
+        help="How far the model predicts before it is compared (default: 0.1, "
+        "or 0.5 for wheeled robots)",
     )
     args = parser.parse_args()
-    if not args.window > 0:
+    if args.window is not None and not args.window > 0:
         parser.error("--window must be positive")
     try:
         checks = check_run(Path(args.run), args.model, args.window)

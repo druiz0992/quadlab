@@ -104,6 +104,7 @@ class WheeledParts:
     keyboard: Any | None
     laps: Any | None
     driver_input: Any | None
+    replay: Any | None = None
     opponents: tuple[Any, ...] = ()
     implement: Any | None = None
     lift_publisher: Any | None = None
@@ -195,6 +196,9 @@ class WheeledMissionLoop:
         )
         if self.parts.stack.estimator is not None:
             names["estimates"] = "estimates.jsonl"
+        track = self.parts.stack.context.track
+        if track is not None:  # for robotlab-plot
+            (output / "track.json").write_text(json.dumps(track.to_json()) + "\n")
         for key, name in names.items():
             self._files[key] = stack.enter_context((output / name).open("w"))
 
@@ -230,6 +234,8 @@ class WheeledMissionLoop:
 
         output = self.parts.output
         self.parts.debug.close()
+        if self.parts.replay is not None:
+            self.parts.replay.close()
         metrics = self.parts.evaluation.summary()
         (output / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")
         write_comparison(output, metrics, self.settings["algorithms"]["estimator"])
@@ -328,6 +334,8 @@ class WheeledMissionLoop:
             self._bus_now_ns = max(self._bus_now_ns, timestamp_ns(message))
         delivered, estimates, innovations = stack.runner.advance(self._bus_now_ns)
         for delivered_kind, sample in delivered:
+            if self.parts.replay is not None:
+                self.parts.replay.on_sample(self._bus_now_ns, delivered_kind, sample)
             if stack.estimate_source is not None:
                 stack.estimate_source.on_delivered(delivered_kind, sample)
         for sample in estimates:
@@ -429,6 +437,8 @@ class WheeledMissionLoop:
             chassis.velocity_world_mps,
             chassis.quaternion_xyzw,
         )
+        if parts.replay is not None:
+            parts.replay.on_truth(stamp, p, v, q, parts.pipeline.imu_bias.current())
         parts.evaluation.on_truth(stamp, p, v, q, controlled=False)
         parts.health.on_truth(stamp, p, v, q)
         self.positions.append(p)

@@ -48,7 +48,7 @@ from ..common.run_setup import PreparedWorld, RunMode
 from ..common.sensor_pipeline import SensorPipeline, TruthSnapshot
 from ..harness.algorithm_debug import AlgorithmDebugLog
 from ..harness.algorithms import AlgorithmStack, build_algorithm_stack
-from ..harness.replay_log import ReplayRecorder
+from ..harness.replay_log import ReplayRecorder, build_replay_recorder
 from ..harness.run_evaluation import RunEvaluation
 from .effect_toggles import EffectToggles
 from .failsafe import BatteryFailsafe
@@ -404,8 +404,6 @@ def _build_algorithms(
     debug = AlgorithmDebugLog(
         output / "algorithm-debug.jsonl", rerun=run.recorder.log_algorithm_debug
     )
-    record_mode = settings["algorithms"]["record_bus"]
-    recording = record_mode != "off"
     # Estimators and controllers are not allowed with --world (run_setup.py),
     # so the GPS origin is not used there.
     reference = (
@@ -420,18 +418,10 @@ def _build_algorithms(
         pipeline.bus_kinds(),
         rotor_mode=run.mode.rotor_mode,
         log=debug,
-        need_bus=recording,
+        need_bus=settings["algorithms"]["record_bus"] != "off",
         course=course,
     )
-    replay = None
-    if recording:
-        replay = ReplayRecorder(
-            output / "replay.jsonl",
-            record_mode,
-            settings,
-            stack.context,
-            run.true_weight_n,
-        )
+    replay = build_replay_recorder(output, settings, stack.context, run.true_weight_n)
     return Algorithms(stack=stack, debug=debug, replay=replay)
 
 
