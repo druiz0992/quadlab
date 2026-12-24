@@ -100,6 +100,22 @@ def test_opponents_get_models_on_the_next_spawn_points(tmp_path):
         build_world(scene, tmp_path / "w3.sdf", config=config)
 
 
+def test_each_opponent_has_its_own_colour(tmp_path):
+    layer = tmp_path / "layer.json"
+    layer.write_text('{"ground_vehicle": {"opponents": {"count": 3}}}')
+    config = load_drone_config(str(layer), robot="car")
+    scene = load_scene("worlds/race_circuit.json")
+    root = ET.parse(build_world(scene, tmp_path / "world.sdf", config=config))
+    colours = [
+        root.findtext(
+            f"./world/model[@name='{name}']/link"
+            "/visual[@name='body_visual']/material/diffuse"
+        )
+        for name in ("car", "car_1", "car_2", "car_3")
+    ]
+    assert None not in colours and len(set(colours)) == 4
+
+
 def test_dynamic_opponents_keep_the_full_vehicle_model(tmp_path):
     layer = tmp_path / "layer.json"
     layer.write_text(

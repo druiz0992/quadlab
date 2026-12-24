@@ -80,7 +80,7 @@ def build_wheeled_vehicle(
     element(model, "pose", pose_text((*pose.position_m, 0, 0, pose.yaw_rad)))
     base = element(model, "link", name="base_link")
     add_inertial(base, properties.mass_kg, properties.inertia_kg_m2)
-    _add_chassis(base, properties)
+    _add_chassis(base, properties, color or KIND_COLORS[properties.kind])
     # Kinematic opponents are obstacles: the body box is their only
     # collision (fewer contact pairs for Gazebo).
     _add_wheels(base, properties, collisions=kinematic_rate_hz is None)
@@ -95,10 +95,9 @@ def build_wheeled_vehicle(
     return model
 
 
-def _add_chassis(base: ET.Element, properties: WheeledProperties) -> None:
+def _add_chassis(base: ET.Element, properties: WheeledProperties, color: str) -> None:
     """The body box, and a light stripe that shows where the front is."""
     size, (x, y, z) = properties.collision_size_m, properties.collision_offset_m
-    color = KIND_COLORS[properties.kind]
     box(base, "body", list(size), color, pose_text((x, y, z, 0, 0, 0)))
     # The stripe covers the front half of the top.
     stripe = (x + size[0] / 4, y, z + size[2] / 2 + 0.005)
