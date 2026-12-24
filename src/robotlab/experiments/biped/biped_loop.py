@@ -53,6 +53,7 @@ from ...simulation.mujoco.scene import BipedScene
 from ...simulation.mujoco.state import BipedTruth, imu_reading, read_truth
 from ..common.interrupts import shielded
 from ..common.exit_reason import final_exit_reason
+from ..harness.algorithm_errors import calling
 
 
 class Operator(Protocol):
@@ -238,7 +239,9 @@ class BipedLoop:
                 raise _UserExit
             request = operator.request(t_ns)
         self.last_request = request
-        requested = self.parts.controller.update(state, request, dt_s)
+        controller = self.parts.controller
+        with calling("controller", controller, t_ns, state=state, request=request):
+            requested = controller.update(state, request, dt_s)
         applied, limited = self._accept(requested)
         self.control_ticks += 1
         self.parts.health.on_command(t_ns, applied)

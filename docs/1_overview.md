@@ -168,7 +168,7 @@ src/robotlab/
 ├── experiments/            # Orchestration (see experiments/__init__.py for the map)
 │   ├── run.py              # Entry point: run settings (GazeboConfig), dispatch by robot kind
 │   ├── harness/            # What plug-in authors use: algorithms.py (loading, context,
-│   │                       #   runner, estimate-driven state), algorithm_debug.py,
+│   │                       #   runner, estimate-driven state), algorithm_debug.py, algorithm_errors.py,
 │   │                       #   run_evaluation.py (metrics.json), replay.py and
 │   │                       #   replay_log.py (robotlab-replay), comparison.py,
 │   │                       #   batch.py (robotlab-batch), observers.py (extra live
@@ -213,6 +213,7 @@ src/robotlab/
     ├── driving_keyboard.py # Tk driving window
     └── keyboard.py         # Tk keyboard window (key/focus state only)
 
+tools/                      # Start script for the VS Code debugger (docs/13_debugging.md)
 gazebo_plugins/             # C++ gz-sim system plugins (lockstep barrier, held body force); built into
                             #   build/gazebo_plugins by robotlab-build-plugins
 configs/                    # Layerable drone JSON configurations, by topic:

@@ -47,6 +47,7 @@ from ...estimation.interface import Innovation, StateEstimator
 from ...sensors.bus import STREAMS, SensorBus
 from ...estimation.smoothing import SmoothedEstimator, SmoothingChain
 from ...simulation.gazebo.config.entries import STATE_PARTS
+from .algorithm_errors import building, calling
 from .observers import ObserverSet, build_observers
 
 BUILTIN_ESTIMATORS = {
@@ -162,7 +163,8 @@ def build_named_estimator(
         calibration = None if imu is None else imu.calibration
         options = gps_imu_ekf_options(options or settings["ekf"], calibration)
         spec = "filter"
-    estimator = load_class(spec, BUILTIN_ESTIMATORS)(context, options)
+    with building("estimator", spec):
+        estimator = load_class(spec, BUILTIN_ESTIMATORS)(context, options)
     if not isinstance(estimator, StateEstimator):
         raise ValueError(f"{spec} does not implement StateEstimator")
     missing = set(estimator.inputs) - set(context.sensors)
@@ -209,7 +211,8 @@ def build_controller(
         options = settings["controller"]
     if spec == "cascaded":
         options = {"gains": settings["controller"], **options}
-    controller = load_class(spec, BUILTIN_CONTROLLERS)(context, options)
+    with building("controller", spec):
+        controller = load_class(spec, BUILTIN_CONTROLLERS)(context, options)
     if not isinstance(controller, RotorController):
         raise ValueError(f"{spec} does not implement RotorController")
     return controller
@@ -248,8 +251,9 @@ class AlgorithmRunner:
         for kind, sample in delivered:
             if kind not in self._inputs:
                 continue
-            self.estimator.on_sample(kind, sample)
-            latest = self.estimator.latest()
+            with calling("estimator", self.estimator, now_ns, kind=kind, sample=sample):
+                self.estimator.on_sample(kind, sample)
+                latest = self.estimator.latest()
             if latest is not None and latest is not self._last_estimate:
                 estimates.append(latest)
                 self._last_estimate = latest

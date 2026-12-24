@@ -63,6 +63,8 @@ robotlab --headless --rerun --control-mode rotor-thrust \
 the built-in controller on several drones, see
 `configs/experiments/controllers_square.json`.
 
+Something goes wrong? See [13 My algorithm doesn't work](13_debugging.md).
+
 ### Replacing only one part
 
 You don't have to write a whole controller. The built-in one is made of three

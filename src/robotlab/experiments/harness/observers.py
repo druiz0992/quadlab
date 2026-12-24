@@ -32,6 +32,7 @@ from typing import Any, TextIO
 from ...core.algorithms import AlgorithmContext, DebugLog
 from ...core.measurements import EstimatedState, Sample
 from ...estimation.interface import StateEstimator
+from .algorithm_errors import calling
 from .replay_log import estimate_record
 from .run_evaluation import RunEvaluation
 
@@ -90,8 +91,15 @@ class ObserverSet:
         sample: Sample[Any],
         evaluation: RunEvaluation,
     ) -> None:
-        observer.estimator.on_sample(kind, sample)
-        latest = observer.estimator.latest()
+        with calling(
+            "estimator",
+            observer.estimator,
+            sample.sim_time_ns,
+            kind=kind,
+            sample=sample,
+        ):
+            observer.estimator.on_sample(kind, sample)
+            latest = observer.estimator.latest()
         if latest is None or latest is observer.latest:
             return
         observer.latest = latest

@@ -70,6 +70,7 @@ and graphs. `--headless` hides Gazebo; with `--keyboard`, Rerun still opens.
 | Write or tune a drone controller | [4 Control](docs/4_control.md) |
 | Describe a robot's motion as formulas, for LQR or MPC | [12 Dynamics models](docs/12_dynamics.md) |
 | Compare algorithms, and read the scores | [7 Experiments](docs/7_experiments.md) |
+| **Find out why my algorithm doesn't work** | [13 Debugging](docs/13_debugging.md) |
 | Compare flights in one picture | [7 Experiments](docs/7_experiments.md#comparing-flights-in-a-picture) |
 | Look up a setting | [3 Configuration](docs/3_configuration.md) |
 | Understand the code | [1 Overview](docs/1_overview.md), then [2 Simulation](docs/2_simulation.md) |

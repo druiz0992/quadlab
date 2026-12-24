@@ -17,7 +17,7 @@ oldest state is used and the first computed command is repeated, as if the
 pipeline were already full. Without latency there is no warm-up.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -28,7 +28,8 @@ from ...control.interface import ControlState, RotorController
 from ...control.manual import FlightCommand, ManualController, ManualRotorController
 from ...control.references import ReferencePoint
 from ...control.timing import DelayLine, FixedRateTicker, StateBuffer, Tick
-from ...core.commands import RotorThrusts
+from ...core.commands import RotorSpec, RotorThrusts
+from ..harness.algorithm_errors import calling, wrong_result
 
 # Truth-fed control state; kept under its original name for callers.
 TruthState = ControlState
@@ -40,6 +41,27 @@ class _Pending:
 
     thrust_n: NDArray[np.float64]
     record: dict[str, Any] = field(default_factory=dict)
+
+
+def thrust_problem(
+    thrust_n: NDArray[np.float64], rotors: Sequence[RotorSpec]
+) -> str | None:
+    """What is wrong with a controller's rotor thrusts, or None."""
+    if thrust_n.shape != (len(rotors),):
+        return (
+            f"must return one thrust per rotor ({len(rotors)} numbers), but "
+            f"returned an array of shape {thrust_n.shape}"
+        )
+    values = np.array2string(thrust_n, precision=4)
+    if not np.isfinite(thrust_n).all():
+        return f"returned {values} N, which are not all finite numbers"
+    limits = np.array([rotor.max_thrust_n for rotor in rotors])
+    if np.any(thrust_n < 0) or np.any(thrust_n > limits):
+        return (
+            f"returned {values} N, but a rotor can only give 0 to "
+            f"{limits.min():.4g} N. Limit it with np.clip, and set saturated"
+        )
+    return None
 
 
 def _ns(seconds: float) -> int:
@@ -134,8 +156,19 @@ class RotorControlLoop:
         command = pilot(tick.sim_time_ns * 1e-9)
         if self._position_due(tick):
             self._update_position(tick, state, command)
-        thrusts = np.asarray(self._controller.update_attitude(state), float)
-        self.stats["saturated_ticks"] += int(self._controller.saturated)
+        with calling("controller", self._controller, tick.sim_time_ns, state=state):
+            thrusts = np.asarray(self._controller.update_attitude(state), float)
+            self.stats["saturated_ticks"] += int(self._controller.saturated)
+        problem = thrust_problem(thrusts, self._handle.rotors)
+        if problem:
+            raise wrong_result(
+                "controller",
+                self._controller,
+                "update_attitude",
+                tick.sim_time_ns,
+                problem,
+                state=state,
+            )
         pending = _Pending(thrusts, self._record(tick, state, thrusts, command))
         self._commands.push(tick.sim_time_ns, pending)
         self._warmup = self._warmup or pending
@@ -149,7 +182,15 @@ class RotorControlLoop:
     ) -> None:
         last = self._last_position_tick
         dt = tick.dt_s if last is None else (tick.sim_time_ns - last.sim_time_ns) * 1e-9
-        self._controller.update_position(state, command, dt)
+        with calling(
+            "controller",
+            self._controller,
+            tick.sim_time_ns,
+            state=state,
+            request=command,
+            dt_s=dt,
+        ):
+            self._controller.update_position(state, command, dt)
         self._last_position_tick = tick
         self.stats["position_updates"] += 1
 

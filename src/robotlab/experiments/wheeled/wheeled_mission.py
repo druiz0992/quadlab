@@ -59,6 +59,7 @@ from ..multirotor.mission_loop import (
     STARTUP_TIMEOUT_WALL_S,
     lockstep_stepper,
 )
+from ..harness.algorithm_errors import calling, wrong_result
 from ..harness.observers import write_comparison
 from ..harness.replay_log import estimate_record
 from ..common.exit_reason import final_exit_reason
@@ -485,9 +486,18 @@ class WheeledMissionLoop:
         state = self._control_state(stamp, chassis)
         if parts.controller is None or state is None:
             commands = WheelCommands.zeros(parts.model.properties.wheel_count)
+            receipt = parts.model.actuators.accept(commands, stamp)
         else:
-            commands = parts.controller.update(state, request, dt_s)
-        receipt = parts.model.actuators.accept(commands, stamp)
+            given = dict(state=state, request=request, dt_s=dt_s)
+            with calling("controller", parts.controller, stamp, **given):
+                commands = parts.controller.update(state, request, dt_s)
+            try:
+                receipt = parts.model.actuators.accept(commands, stamp)
+            except (ValueError, TypeError, AttributeError) as error:
+                problem = f"returned commands that can't be used: {error}"
+                raise wrong_result(
+                    "controller", parts.controller, "update", stamp, problem, **given
+                ) from error
         self._command_implement(request)
         self._receipt = receipt
         for channel, wheels in receipt.limited.items():

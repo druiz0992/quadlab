@@ -28,6 +28,7 @@ from ...sensors.imu.errors import ImuErrorModel
 from ...sensors.joint_encoders import JointEncoderModel
 from ...simulation.mujoco.config import BIPED_STREAMS, BipedConfig, load_biped_config
 from ...simulation.gazebo.world import WORLD_ELEVATION_M
+from ..harness.algorithm_errors import building
 from ..harness.algorithms import load_class
 from .biped_loop import BipedLoop, BipedParts
 
@@ -162,9 +163,10 @@ def build_legged_controller(
     raises ValueError when it cannot be built or is not a LeggedController."""
     algorithms = settings["algorithms"]
     spec = algorithms["controller"] or "hold"
-    controller = load_class(spec, BUILTIN_CONTROLLERS)(
-        context, algorithms["controller_options"]
-    )
+    with building("controller", spec):
+        controller = load_class(spec, BUILTIN_CONTROLLERS)(
+            context, algorithms["controller_options"]
+        )
     if not isinstance(controller, LeggedController):
         raise ValueError(f"{spec} does not implement LeggedController (update)")
     return spec, controller

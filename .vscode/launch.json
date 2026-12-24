@@ -1,0 +1,57 @@
+{
+  // Press F5 to run one of these with breakpoints. Guide: docs/13_debugging.md
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Fly a drone (my settings file)",
+      "type": "debugpy",
+      "request": "launch",
+      "python": "${workspaceFolder}/tools/python-with-ros.sh",
+      "module": "robotlab",
+      "args": [
+        "--headless", "--control-mode", "rotor-thrust",
+        "--drone", "configs/missions/circle.json",
+        "--drone", "${input:settings}",
+        "--drone", "configs/control/lockstep.json",
+        "--duration", "20", "--output", "outputs/debug"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "subProcess": false
+    },
+    {
+      "name": "Drive a car (my settings file)",
+      "type": "debugpy",
+      "request": "launch",
+      "python": "${workspaceFolder}/tools/python-with-ros.sh",
+      "module": "robotlab",
+      "args": [
+        "--robot", "car", "--headless", "--scene", "worlds/race_circuit.json",
+        "--config", "${input:settings}",
+        "--duration", "20", "--output", "outputs/debug"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "subProcess": false
+    },
+    {
+      "name": "Run the open test file",
+      "type": "debugpy",
+      "request": "launch",
+      "python": "${workspaceFolder}/tools/python-with-ros.sh",
+      "module": "pytest",
+      "args": ["-q", "${file}"],
+      "env": {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    }
+  ],
+  "inputs": [
+    {
+      "id": "settings",
+      "type": "promptString",
+      "description": "Settings file that names your controller or filter",
+      "default": "configs/algorithms/ekf_in_the_loop.json"
+    }
+  ]
+}

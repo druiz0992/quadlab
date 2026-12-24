@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sys
 
+from ..experiments.harness.algorithm_errors import AlgorithmError
 from ..experiments.harness.replay import compare_estimators, replay
 
 
@@ -57,6 +58,8 @@ def main() -> None:
         summary = replay(log, args.output, overrides)
     except (ValueError, OSError) as error:
         parser.error(str(error))
+    except AlgorithmError as error:
+        sys.exit(f"{parser.prog}: error: {error}")
     metrics = json.loads((Path(args.output) / "metrics.json").read_text())
     errors = (metrics["estimation"] or {}).get("errors", {})
     print(

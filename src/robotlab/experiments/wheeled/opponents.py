@@ -41,6 +41,7 @@ from ...simulation.gazebo.messages import timestamp_ns, vector
 from ...simulation.gazebo.odometry import OdometryVelocityFix
 from ...simulation.wheeled.model import ChassisState
 from ..common.schedule import next_due_ns
+from ..harness.algorithm_errors import calling
 
 # Kinematic opponents: gains (1/s) pulling the height above ground back to
 # its start-up value and the body back to level, and the vertical speed cap.
@@ -111,8 +112,9 @@ class Opponent:
             model.wheel_speed_rad_s[rows].copy(),
             model.actuators.steer_rad[rows].copy(),
         )
-        commands = self.controller.update(state, None, dt_s)
-        model.actuators.accept(commands, stamp, vehicle=self.index)
+        with calling("opponent's controller", self.controller, stamp, state=state):
+            commands = self.controller.update(state, None, dt_s)
+            model.actuators.accept(commands, stamp, vehicle=self.index)
         self.control_ticks += 1
 
     def after_step(self, wrench: Any, model: Any, evaluate: bool) -> None:

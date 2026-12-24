@@ -11,6 +11,7 @@ from typing import Any
 from ...control.wheeled import WheeledController
 from ...control.wheeled_keyboard import KeyboardDriver
 from ...core.algorithms import AlgorithmContext
+from ..harness.algorithm_errors import building
 from ..harness.algorithms import load_class
 
 BUILTIN_CONTROLLERS = {
@@ -36,9 +37,10 @@ def build_wheeled_controller(
             "max_speed_mps": settings["ground_vehicle"]["keyboard"]["max_speed_mps"]
         }
         return KeyboardDriver(context, options)
-    controller = load_class(spec, BUILTIN_CONTROLLERS)(
-        context, algorithms["controller_options"]
-    )
+    with building("controller", spec):
+        controller = load_class(spec, BUILTIN_CONTROLLERS)(
+            context, algorithms["controller_options"]
+        )
     if not isinstance(controller, WheeledController):
         raise ValueError(f"{spec} does not implement WheeledController (update)")
     return controller

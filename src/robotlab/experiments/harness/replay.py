@@ -27,6 +27,7 @@ from typing import Any
 import numpy as np
 
 from ...core.serialization import decode
+from .algorithm_errors import calling
 from .algorithm_debug import AlgorithmDebugLog
 from .algorithms import build_estimator
 from .batch import nested
@@ -177,8 +178,12 @@ def _run(
             if event["kind"] not in inputs:
                 continue
             counts["delivered"] += 1
-            estimator.on_sample(event["kind"], decode(event["sample"]))
-            new = estimator.latest()
+            kind, sample = event["kind"], decode(event["sample"])
+            with calling(
+                "estimator", estimator, event["now_ns"], kind=kind, sample=sample
+            ):
+                estimator.on_sample(kind, sample)
+                new = estimator.latest()
             if new is not None and new is not latest:
                 latest = new
                 counts["estimates"] += 1

@@ -144,6 +144,7 @@ the main point first, and an example where something is hard to understand.
 | `docs/10_first_filter.md` | Tutorial with the starter filter | The filter contract, `robotlab-replay`, or the scores in it change |
 | `docs/11_commands.md` | Commands to copy | A command or an example file changes |
 | `docs/12_dynamics.md` | Dynamics models, their derivatives, and the flight check | `dynamics` or `robotlab-check-model` changes |
+| `docs/13_debugging.md` | Finding bugs in your own algorithm | Error messages, `context.log`, or `.vscode/launch.json` change |
 
 When a proposal in the roadmap is implemented, move its description into the
 relevant numbered doc. Do not create new top-level docs; extend these, or add
