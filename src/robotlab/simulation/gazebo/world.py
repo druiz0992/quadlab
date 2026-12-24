@@ -11,7 +11,17 @@ from ...sensors.imaging.lidar_returns import RETRO_PER_REFLECTIVITY
 import numpy as np
 from numpy.typing import NDArray
 
-from .sdf import element, plugin, box, textured_box
+from .sdf import (
+    add_color,
+    add_inertial,
+    box,
+    box_inertia,
+    element,
+    fill,
+    joined,
+    plugin,
+    textured_box,
+)
 from .textures import (
     texture_image,
     validate_color,
@@ -22,7 +32,8 @@ from .textures import (
 from ..moving_obstacles import validate_moving_obstacle
 from ..terrain import Terrain, validate_terrain
 from .plugins import LOCKSTEP_FILENAME, LOCKSTEP_NAME, lockstep_barrier
-from .vehicle import add_payload, build_drone
+from .payload_model import add_payload
+from .vehicle import build_drone, spawn_position
 from .wheeled_vehicle import (
     OPPONENT_COLORS,
     OPPONENT_ODOMETRY_TOPIC,
@@ -144,19 +155,10 @@ def add_moving_obstacle(
     publishes velocity commands on /model/<name>/cmd_vel.
     """
     model = element(world, "model", name=entry["name"])
-    element(model, "pose", " ".join(map(str, entry["waypoints"][0])) + " 0 0 0")
+    element(model, "pose", joined(entry["waypoints"][0]) + " 0 0 0")
     link = element(model, "link", name="link")
     element(link, "gravity", "false")
-    inertial = element(link, "inertial")
-    element(inertial, "mass", mass_kg)
-    x, y, z = entry["size"]
-    inertia = element(inertial, "inertia")
-    for key, value in (
-        ("ixx", y * y + z * z),
-        ("iyy", x * x + z * z),
-        ("izz", x * x + y * y),
-    ):
-        element(inertia, key, mass_kg * value / 12)
+    add_inertial(link, mass_kg, box_inertia(mass_kg, entry["size"]))
     box(link, "box", entry["size"], ".75 .25 .2 1")
     plugin(model, "velocity-control", "VelocityControl")
     return model
@@ -190,9 +192,7 @@ def add_terrain(
         mesh = element(element(shape, "geometry"), "mesh")
         element(mesh, "uri", Path(mesh_path).resolve().as_uri())
         if kind == "visual":
-            material = element(shape, "material")
-            element(material, "ambient", ".42 .5 .35 1")
-            element(material, "diffuse", ".42 .5 .35 1")
+            add_color(shape, ".42 .5 .35 1")
             if reflectivity is not None:
                 element(shape, "laser_retro", RETRO_PER_REFLECTIVITY * reflectivity)
 
@@ -234,13 +234,13 @@ def add_obstacle(
     name = obstacle["name"]
     model = element(world, "model", name=name)
     element(model, "static", "true")
-    element(model, "pose", " ".join(map(str, obstacle["position"])) + " 0 0 0")
+    element(model, "pose", joined(obstacle["position"]) + " 0 0 0")
     color = obstacle.get("color")
     add_box(
         element(model, "link", name="link"),
         "box",
         obstacle["size"],
-        OBSTACLE_COLOR if color is None else " ".join(map(str, [*color, 1])),
+        OBSTACLE_COLOR if color is None else joined([*color, 1]),
         obstacle.get("texture"),
         texture_dir / name,
         collision=not obstacle.get("visual_only", False),
@@ -395,9 +395,7 @@ def add_surface_visuals(
         element(visual, "pose", f"0 0 {SURFACE_LAYER_M * (index + 1)} 0 0 0")
         mesh = element(element(visual, "geometry"), "mesh")
         element(mesh, "uri", path.resolve().as_uri())
-        material = element(visual, "material")
-        element(material, "ambient", color)
-        element(material, "diffuse", color)
+        add_color(visual, color)
 
 
 def _add_wheeled(
@@ -446,65 +444,78 @@ def build_world(
     control_mode: str = "velocity",
     config: DroneConfig | None = None,
 ) -> Path:
+    """Write the world file for ``scene`` and the configured vehicle.
+
+    Meshes and textures go next to ``output``, which is returned. The order
+    of the parts matters: Gazebo runs its systems in this order.
+    """
     config = config or load_drone_config(render_sensors=render_sensors)
+    settings, output = config.data, Path(output)
     root = ET.Element("sdf", version="1.9")
     world = element(root, "world", name="robotlab")
+    _add_physics(world, config)
+    _add_systems(world, config)
+    _add_location(world)
+    _add_sun(world)
+    _add_scenery(world, scene, output.parent)
+    terrain = scene_terrain(scene)
+    if terrain is not None:
+        mesh = output.parent / "terrain.obj"
+        add_terrain(world, terrain, mesh, scene.get("ground_reflectivity"))
+    if config.wheeled is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        _add_wheeled(world, scene, config, terrain, output.parent)
+    else:
+        build_drone(world, render_sensors, control_mode, config, terrain=terrain)
+    if settings["payload"]["enabled"]:
+        add_payload(world, settings["payload"], spawn_position(settings, terrain))
+    ET.indent(root)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    ET.ElementTree(root).write(output, encoding="unicode", xml_declaration=True)
+    return output
+
+
+def _add_physics(world: ET.Element, config: DroneConfig) -> None:
+    """Gravity, time step, speed limit, and solver."""
+    simulation = config.data["simulation"]
     # Project convention (and the EKF): 9.81 m/s². Gazebo's default is 9.8.
     element(world, "gravity", "0 0 -9.81")
     physics = element(world, "physics", name="fixed", type="dart")
-    element(physics, "max_step_size", config.data["simulation"]["step_s"])
+    element(physics, "max_step_size", simulation["step_s"])
     # Wheeled robots: Gazebo runs bursts unthrottled and Python paces the
     # run to real_time_factor (its own processing would otherwise add to
     # Gazebo's paced time; experiments/wheeled/wheeled_mission.py).
-    element(
-        physics,
-        "real_time_factor",
-        (
-            0
-            if config.wheeled is not None
-            else config.data["simulation"]["real_time_factor"]
-        ),
-    )
+    unthrottled = config.wheeled is not None
+    factor = 0 if unthrottled else simulation["real_time_factor"]
+    element(physics, "real_time_factor", factor)
     dart = element(physics, "dart")
     element(dart, "collision_detector", DART_COLLISION_DETECTOR)
     element(element(dart, "solver"), "solver_type", DART_SOLVER)
-    if lockstep_barrier(config.data) == "plugin":
+
+
+def _add_systems(world: ET.Element, config: DroneConfig) -> None:
+    """Gazebo's systems: physics, sensors, wind, and external forces."""
+    settings = config.data
+    if lockstep_barrier(settings) == "plugin":
         # First system: its PreUpdate holds each step until Python grants it.
         element(world, "plugin", filename=LOCKSTEP_FILENAME, name=LOCKSTEP_NAME)
     engine = element(plugin(world, "physics", "Physics"), "engine")
     element(engine, "filename", PHYSICS_ENGINE_PLUGIN)
-    for library, system in [
+    for library, system in (
         ("user-commands", "UserCommands"),
         ("scene-broadcaster", "SceneBroadcaster"),
         ("contact", "Contact"),
         ("imu", "Imu"),
         ("navsat", "NavSat"),
         ("air-pressure", "AirPressure"),
-    ]:
+    ):
         plugin(world, library, system)
     if config.render_sensors:
         element(plugin(world, "sensors", "Sensors"), "render_engine", "ogre2")
-    wind = config.data["wind"]
-    if wind_effects_enabled(wind):
-        # Still-air drag alone uses zero wind velocity.
-        velocity = wind["velocity_enu_mps"] if wind["enabled"] else [0.0, 0.0, 0.0]
-        element(element(world, "wind"), "linear_velocity", " ".join(map(str, velocity)))
-        effects = plugin(world, "wind-effects", "WindEffects")
-        element(
-            effects, "force_approximation_scaling_factor", wind["force_scale_per_s"]
-        )
-        horizontal = element(effects, "horizontal")
-        magnitude = element(horizontal, "magnitude")
-        element(magnitude, "time_for_rise", wind["rise_time_s"])
-        gust = element(magnitude, "sin")
-        element(gust, "amplitude_percent", wind["gust_amplitude_fraction"])
-        element(gust, "period", wind["gust_period_s"])
-        element(element(horizontal, "direction"), "time_for_rise", wind["rise_time_s"])
-        element(element(effects, "vertical"), "time_for_rise", wind["rise_time_s"])
-    if (
-        config.data["aerodynamics"]["body_drag"]["enabled"]
-        or config.data["fixed_wing"]["enabled"]
-    ):
+    if wind_effects_enabled(settings["wind"]):
+        _add_wind(world, settings["wind"])
+    drag = settings["aerodynamics"]["body_drag"]["enabled"]
+    if drag or settings["fixed_wing"]["enabled"]:
         # Python applies quadratic body drag as a persistent link wrench.
         plugin(world, "apply-link-wrench", "ApplyLinkWrench")
     # Gazebo computes the magnetic field from spherical_coordinates (an
@@ -512,49 +523,58 @@ def build_world(
     # <magnetic_field>. Its defaults publish gauss in a north-east-down frame;
     # request tesla in the world's ENU frame instead.
     magnetometer = plugin(world, "magnetometer", "Magnetometer")
-    element(magnetometer, "use_earth_frame_ned", "false")
-    element(magnetometer, "use_units_gauss", "false")
-    coords = element(world, "spherical_coordinates")
-    for key, value in dict(
-        surface_model="EARTH_WGS84",
-        world_frame_orientation="ENU",
-        latitude_deg=40.4168,
-        longitude_deg=-3.7038,
-        elevation=WORLD_ELEVATION_M,
-        heading_deg=0,
-    ).items():
-        element(coords, key, value)
+    fill(magnetometer, dict(use_earth_frame_ned="false", use_units_gauss="false"))
+
+
+def _add_wind(world: ET.Element, wind: dict[str, Any]) -> None:
+    """Mean wind (m/s, world axes) with regular gusts."""
+    # Still-air drag alone uses zero wind velocity.
+    velocity = wind["velocity_enu_mps"] if wind["enabled"] else [0.0, 0.0, 0.0]
+    element(element(world, "wind"), "linear_velocity", joined(velocity))
+    effects = plugin(world, "wind-effects", "WindEffects")
+    element(effects, "force_approximation_scaling_factor", wind["force_scale_per_s"])
+    horizontal = element(effects, "horizontal")
+    magnitude = element(horizontal, "magnitude")
+    element(magnitude, "time_for_rise", wind["rise_time_s"])
+    fill(
+        element(magnitude, "sin"),
+        dict(
+            amplitude_percent=wind["gust_amplitude_fraction"],
+            period=wind["gust_period_s"],
+        ),
+    )
+    element(element(horizontal, "direction"), "time_for_rise", wind["rise_time_s"])
+    element(element(effects, "vertical"), "time_for_rise", wind["rise_time_s"])
+
+
+def _add_location(world: ET.Element) -> None:
+    """Where the world's origin is on Earth (for GPS and the compass)."""
+    fill(
+        element(world, "spherical_coordinates"),
+        dict(
+            surface_model="EARTH_WGS84",
+            world_frame_orientation="ENU",
+            latitude_deg=40.4168,
+            longitude_deg=-3.7038,
+            elevation=WORLD_ELEVATION_M,
+            heading_deg=0,
+        ),
+    )
+
+
+def _add_sun(world: ET.Element) -> None:
     light = element(world, "light", name="sun", type="directional")
-    element(light, "pose", "0 0 20 0 0 0")
-    element(light, "diffuse", ".9 .9 .9 1")
-    element(light, "direction", "-.3 -.4 -1")
-    texture_dir = Path(output).parent / "textures"
+    fill(light, dict(pose="0 0 20 0 0 0", diffuse=".9 .9 .9 1", direction="-.3 -.4 -1"))
+
+
+def _add_scenery(world: ET.Element, scene: dict[str, Any], folder: Path) -> None:
+    """Ground, obstacles, and moving obstacles; textures go to ``folder``."""
+    texture_dir = folder / "textures"
     add_ground(world, scene, texture_dir)
     for obstacle in scene["obstacles"]:
         add_obstacle(world, obstacle, texture_dir)
-
     for entry in scene.get("moving_obstacles", []):
         add_moving_obstacle(world, entry)
-    terrain = scene_terrain(scene)
-    if terrain is not None:
-        add_terrain(
-            world,
-            terrain,
-            Path(output).parent / "terrain.obj",
-            scene.get("ground_reflectivity"),
-        )
-    if config.wheeled is not None:
-        Path(output).parent.mkdir(parents=True, exist_ok=True)
-        _add_wheeled(world, scene, config, terrain, Path(output).parent)
-    else:
-        build_drone(world, render_sensors, control_mode, config, terrain=terrain)
-    if config.data["payload"]["enabled"]:
-        add_payload(world, config.data, terrain)
-    ET.indent(root)
-    output = Path(output)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    ET.ElementTree(root).write(output, encoding="unicode", xml_declaration=True)
-    return output
 
 
 def reference_from_world(world: str | Path) -> GpsReading:

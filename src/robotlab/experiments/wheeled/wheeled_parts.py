@@ -36,11 +36,11 @@ from ...simulation.gazebo.ingress import (
 from ...simulation.gazebo.odometry import OdometryVelocityFix
 from ...simulation.gazebo.plugins import lockstep_barrier
 from ...simulation.gazebo.stepping import TrackedNode, steps_per_period
-from ...simulation.gazebo.wheeled_vehicle import (
+from ...simulation.gazebo.hitch_models import (
     IMPLEMENT_LIFT_TOPIC,
-    OPPONENT_ODOMETRY_TOPIC,
     TRAILER_JOINT_TOPIC,
 )
+from ...simulation.gazebo.wheeled_vehicle import OPPONENT_ODOMETRY_TOPIC
 from ...simulation.gazebo.world import reference_from_world
 from ...simulation.wheeled.ground import GroundModel
 from ...simulation.wheeled.implement import ImplementModel

@@ -112,8 +112,12 @@ src/robotlab/
 │       ├── config/         # Drone JSON settings: defaults, file merging, checks
 │       ├── properties.py   # Resolved vehicle properties
 │       ├── world.py        # Scene loading and world composition
-│       ├── vehicle.py      # Drone, motor, controller, and sensor SDF
-│       ├── wheeled_vehicle.py  # Wheeled-robot chassis SDF
+│       ├── vehicle.py      # Drone SDF: body, rotors, motors, native controller
+│       ├── body_sensors.py # Sensor SDF, for drones and wheeled robots
+│       ├── payload_model.py  # Payload box, cable, and winch SDF
+│       ├── wheeled_vehicle.py  # Wheeled-robot SDF: chassis, wheels, opponents
+│       ├── hitch_models.py # Trailer and plough SDF
+│       ├── wheel_shapes.py # Wheel cylinders shared by vehicles and trailers
 │       ├── actuators.py    # Thrust → motor-speed transport adapter
 │       ├── wind.py         # Seeded wind targets and native wind commands
 │       ├── sdf.py          # XML-building helpers

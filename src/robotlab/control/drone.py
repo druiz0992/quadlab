@@ -29,6 +29,24 @@ class SimulationPaused(RuntimeError):
     pass
 
 
+def _rotor_specs(properties: DroneProperties) -> tuple[RotorSpec, ...]:
+    """Position, direction, and limits of every rotor."""
+    return tuple(
+        RotorSpec(
+            f"rotor_{i}",
+            i,
+            tuple(position),
+            tuple(axis),
+            "ccw" if direction == 1 else "cw",
+            properties.max_rotor_thrust,
+            properties.thrust_coefficient,
+        )
+        for i, ((_, _, direction), position, axis) in enumerate(
+            zip(properties.rotors, properties.positions, properties.axes)
+        )
+    )
+
+
 class RotorThrustControl:
     def __init__(
         self,
@@ -43,28 +61,13 @@ class RotorThrustControl:
         start_worker: bool = True,
         publish_on_send: bool = False,
     ) -> None:
-        # watchdog_wall_s None disables the wall-clock submission watchdog, for
-        # lockstep simulation where Gazebo cannot advance while Python stalls.
-        timeouts = (publish_rate_hz, max_lifetime_sim_s) + (
-            () if watchdog_wall_s is None else (watchdog_wall_s,)
-        )
-        for value in timeouts:
-            if not math.isfinite(value) or value <= 0:
+        """``publish(thrusts_n)`` sends one thrust per rotor to the motors.
+        ``watchdog_wall_s`` None switches off the wall-clock check, for
+        lockstep simulation where Gazebo cannot advance while Python stalls."""
+        for value in (publish_rate_hz, max_lifetime_sim_s, watchdog_wall_s):
+            if value is not None and (not math.isfinite(value) or value <= 0):
                 raise ValueError("Rates and timeouts must be finite and positive")
-        self.rotors = tuple(
-            RotorSpec(
-                f"rotor_{i}",
-                i,
-                tuple(position),
-                tuple(axis),
-                "ccw" if direction == 1 else "cw",
-                properties.max_rotor_thrust,
-                properties.thrust_coefficient,
-            )
-            for i, ((_, _, direction), position, axis) in enumerate(
-                zip(properties.rotors, properties.positions, properties.axes)
-            )
-        )
+        self.rotors = _rotor_specs(properties)
         self._publish = publish
         self._mode = control_mode
         self._period = 1 / publish_rate_hz

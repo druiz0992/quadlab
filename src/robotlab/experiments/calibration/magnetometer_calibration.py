@@ -28,6 +28,7 @@ truth for comparison).
 
 from collections.abc import Sequence
 from copy import deepcopy
+from dataclasses import replace
 import json
 from pathlib import Path
 from typing import Any
@@ -155,16 +156,7 @@ def run_calibration(
     instruments = _Instruments(config)
     rotations = Rotation.random(orientations, random_state=seed)
     mount = Rotation.from_euler("xyz", settings["mount"]["rotation_deg"], degrees=True)
-    from gz.msgs10.magnetometer_pb2 import Magnetometer
-
-    session = CalibrationSession(
-        world, output / "gazebo.log", "/robotlab/magnetometer", Magnetometer
-    )
-    try:
-        dance = _dance(session, instruments, rotations, samples)
-        sweep = _sweep(session, instruments, config, sweep_steps)
-    finally:
-        session.close()
+    dance, sweep = _measure(world, config, instruments, rotations, samples, sweep_steps)
     calibration, quality = _fit(
         dance, sweep, settings, field_strength, instruments.uses_current
     )
@@ -178,14 +170,43 @@ def run_calibration(
         ),
         injected_truth=settings["error_model"],
     )
-    calibration = MagnetometerCalibration(
-        **dict(
-            calibration.__dict__,
-            heading_std_deg=max(
-                1.0, round(report["evaluation"]["after"]["heading_rms_deg"], 2)
-            ),
-        )
+    heading_rms_deg = report["evaluation"]["after"]["heading_rms_deg"]
+    calibration = replace(
+        calibration, heading_std_deg=max(1.0, round(heading_rms_deg, 2))
     )
+    _write_results(output, config, calibration, report)
+    return report
+
+
+def _measure(
+    world: Path,
+    config: DroneConfig,
+    instruments: _Instruments,
+    rotations: Rotation,
+    samples: int,
+    sweep_steps: int,
+) -> tuple[Readings, Readings]:
+    """Run Gazebo: readings while turning, then while raising the thrust."""
+    from gz.msgs10.magnetometer_pb2 import Magnetometer
+
+    session = CalibrationSession(
+        world, world.parent / "gazebo.log", "/robotlab/magnetometer", Magnetometer
+    )
+    try:
+        dance = _dance(session, instruments, rotations, samples)
+        sweep = _sweep(session, instruments, config, sweep_steps)
+    finally:
+        session.close()
+    return dance, sweep
+
+
+def _write_results(
+    output: Path,
+    config: DroneConfig,
+    calibration: MagnetometerCalibration,
+    report: dict[str, Any],
+) -> None:
+    """The settings layer to fly with, and the report."""
     section = calibration.to_config()
     section["fingerprint"] = sensor_fingerprint(config.data["sensors"], "magnetometer")
     layer = {"sensors": {"magnetometer": {"calibration": section}}}
@@ -195,7 +216,6 @@ def run_calibration(
     (output / "calibration-report.json").write_text(
         json.dumps(report, indent=2, default=float) + "\n"
     )
-    return report
 
 
 def _dance(

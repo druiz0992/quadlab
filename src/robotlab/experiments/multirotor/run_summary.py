@@ -13,13 +13,25 @@ from ..common.exit_reason import final_exit_reason
 
 
 def build_summary(loop: Any, metrics: dict[str, Any]) -> dict[str, Any]:
-    """The run summary of a ``MissionLoop`` after shutdown."""
-    parts = loop.parts
-    args, settings, config = parts.args, loop.settings, parts.config
-    timing, rotor_mode = settings["control"], parts.rotor_mode
-    thrust, control_loop = loop.thrust_control, loop.control_loop
-    sensors = parts.pipeline.summary()
-    exit_reason = loop.final_exit_reason
+    """The run summary of a ``MissionLoop`` after shutdown.
+
+    Each group below adds some entries; together they keep the file's order.
+    """
+    sensors = loop.parts.pipeline.summary()
+    return dict(
+        **_outcome(loop),
+        **_setup(loop, metrics),
+        **_commands(loop),
+        **_messages(loop),
+        **_sensors_and_vehicle(loop, sensors),
+        **_flight(loop, sensors),
+    )
+
+
+def _outcome(loop: Any) -> dict[str, Any]:
+    """How the run ended, and the health verdict."""
+    parts, exit_reason = loop.parts, loop.final_exit_reason
+    thrust = loop.thrust_control
     return dict(
         completed=loop.completed,
         health=parts.health.summary(
@@ -34,9 +46,17 @@ def build_summary(loop: Any, metrics: dict[str, Any]) -> dict[str, Any]:
             ),
         ),
         exit_reason=exit_reason,
+    )
+
+
+def _setup(loop: Any, metrics: dict[str, Any]) -> dict[str, Any]:
+    """What flew: control mode, algorithms, and scores."""
+    parts, settings = loop.parts, loop.settings
+    args, config, rotor_mode = parts.args, parts.config, parts.rotor_mode
+    return dict(
         control_mode="rotor-thrust" if rotor_mode else "velocity",
-        state_source=_state_source(settings, parts.stack),
-        algorithms=_algorithms(settings, parts.stack),
+        state_source=state_source(settings, parts.stack),
+        algorithms=algorithms_entry(settings, parts.stack),
         sensor_bus=parts.stack.bus.summary() if parts.stack.bus is not None else None,
         replay=parts.replay.summary() if parts.replay is not None else None,
         algorithm_debug_entries=parts.debug.entries,
@@ -44,6 +64,14 @@ def build_summary(loop: Any, metrics: dict[str, Any]) -> dict[str, Any]:
         esc=_esc(parts),
         metrics=metrics,
         drone_config_sha256=config.content_hash if not args.world else None,
+    )
+
+
+def _commands(loop: Any) -> dict[str, Any]:
+    """Thrust commands and their timing (None in velocity mode)."""
+    timing, rotor_mode = loop.settings["control"], loop.parts.rotor_mode
+    thrust, control_loop = loop.thrust_control, loop.control_loop
+    return dict(
         saturated_commands=(
             control_loop.stats["saturated_ticks"] if control_loop else 0
         ),
@@ -54,11 +82,25 @@ def build_summary(loop: Any, metrics: dict[str, Any]) -> dict[str, Any]:
             timing["command_lifetime_sim_s"] if rotor_mode else None
         ),
         command_watchdog_wall_s=timing["watchdog_wall_s"] if rotor_mode else None,
+    )
+
+
+def _messages(loop: Any) -> dict[str, Any]:
+    """Messages received from Gazebo, lost, and put in order."""
+    parts = loop.parts
+    return dict(
         messages=dict(loop.counts),
         dropped=dict(parts.ingress.dropped),
         message_ordering=(
             parts.orderer.summary() if parts.orderer is not None else None
         ),
+    )
+
+
+def _sensors_and_vehicle(loop: Any, sensors: dict[str, Any]) -> dict[str, Any]:
+    """What the sensor models and the vehicle's models did."""
+    parts = loop.parts
+    return dict(
         gps_dropout=sensors["gps_dropout"],
         accelerometer_vibration=sensors["accelerometer_vibration"],
         imu_errors=sensors["imu_errors"],
@@ -82,24 +124,20 @@ def build_summary(loop: Any, metrics: dict[str, Any]) -> dict[str, Any]:
         imu_imperfections=sensors["imu_imperfections"],
         failsafe=parts.failsafe.summary() if parts.failsafe is not None else None,
         camera_effects=sensors["camera_effects"],
-        moving_obstacles=(
-            dict(max_path_error_m=parts.moving.max_path_error_m)
-            if parts.moving is not None
-            else None
-        ),
+        moving_obstacles=_moving_obstacles(parts.moving),
         body_drag=parts.forces.summary(),
-        takeoff=(
-            dict(
-                complete=parts.takeoff.complete,
-                complete_time_s=parts.takeoff.complete_time_s,
-            )
-            if parts.takeoff is not None
-            else None
-        ),
+        takeoff=_takeoff(parts.takeoff),
+    )
+
+
+def _flight(loop: Any, sensors: dict[str, Any]) -> dict[str, Any]:
+    """Times, collisions, final position, and warnings."""
+    parts, settings = loop.parts, loop.settings
+    return dict(
         sim_start=loop.first_time,
         sim_end=loop.last_time,
         collisions=loop.collisions,
-        target=None if rotor_mode else args.target,
+        target=None if parts.rotor_mode else parts.args.target,
         wall_seconds=time.monotonic() - loop.started,
         loop_timing=loop.timing.summary(),
         lockstep=loop.stepper.summary() if loop.stepper is not None else None,
@@ -111,13 +149,27 @@ def build_summary(loop: Any, metrics: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def _state_source(settings: dict[str, Any], stack: Any) -> str:
+def _moving_obstacles(moving: Any | None) -> dict[str, float] | None:
+    if moving is None:
+        return None
+    return dict(max_path_error_m=moving.max_path_error_m)
+
+
+def _takeoff(takeoff: Any | None) -> dict[str, Any] | None:
+    if takeoff is None:
+        return None
+    return dict(complete=takeoff.complete, complete_time_s=takeoff.complete_time_s)
+
+
+def state_source(settings: dict[str, Any], stack: Any) -> str:
+    """Whether the controller used the truth or an estimate."""
     if stack.estimate_source is None:
         return "simulator ground truth"
     return f"estimate ({settings['algorithms']['estimator']})"
 
 
-def _algorithms(settings: dict[str, Any], stack: Any) -> dict[str, Any]:
+def algorithms_entry(settings: dict[str, Any], stack: Any) -> dict[str, Any]:
+    """The estimator and controller plug-ins, and what they report."""
     algorithms = settings["algorithms"]
     estimator, controller = stack.estimator, stack.controller
     observers = stack.observers

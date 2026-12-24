@@ -9,7 +9,7 @@ point (the attachment offset below the body), using poses from the world
 pose stream. The flight controller is not told about mass changes.
 
 With ``payload.tether.enabled`` the payload hangs from a hook at the end of a
-winch cable (see ``add_tether`` in vehicle.py); the hook's position comes
+winch cable (see ``add_tether`` in payload_model.py); the hook's position comes
 from the world pose stream (link poses are relative to the drone model), and
 ``Winch`` drives the cable length from held keys or a time schedule.
 """
