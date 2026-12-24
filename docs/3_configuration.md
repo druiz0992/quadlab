@@ -1,10 +1,48 @@
-# 3. Drone configuration
+# 3. Configuration
 
-JSON files configure the Gazebo vehicle, motors, sensors, controller gains,
-pilot speeds, timing, EKF assumptions, faults, and environment. Pass one or
-more with `--drone` (alias `--config`); paths are relative to the working
-directory. These are simplified simulation parameters, not calibrated
-hardware models.
+Settings are JSON files. You only write what you want to change; everything
+else keeps its default.
+
+**Example:** a heavier drone in the wind. Save this as `my_drone.json`:
+
+```json
+{
+  "vehicle": {"body_mass_kg": 1.8},
+  "wind": {"enabled": true, "velocity_enu_mps": [3, 0, 0]}
+}
+```
+
+and fly it:
+
+```bash
+robotlab --headless --rerun --control-mode rotor-thrust --drone my_drone.json \
+  --duration 20 --output outputs/my-drone
+```
+
+`--config` is another name for `--drone`. `configs/vehicles/quad_x.json` lists
+every drone setting with its default.
+
+This guide is a reference: use it to look things up, not to read from start to
+end. The values are plausible, but not measured on real hardware.
+
+| I want to change... | Go to |
+| --- | --- |
+| Mass, size, rotors, or motors | [Vehicle and motors](#vehicle-and-motors) |
+| Which drone I fly | [Vehicle presets](#vehicle-presets) |
+| Where a sensor sits | [Sensor mounts](#sensor-mounts) |
+| How noisy the IMU and GPS are | [Simple noise](#sensor-noise-and-bias), or [realistic errors](#imu-and-gps-error-models) |
+| Compass, barometer, distance, or optical flow | [Magnetometer](#magnetometer-sensorsmagnetometer), [barometer](#barometer-sensorsbaro), [rangefinder](#rangefinder-sensorsrangefinder), [optical flow](#optical-flow-sensorsoptical_flow) |
+| Camera or lidar | [Camera](#camera-realism-sensorscamera), [lidar](#lidar-channels-sensorslidar), [weather](#weather-environmentweather) |
+| Faults: GPS loss, IMU faults, broken motors | [Fault injection](#fault-injection), [GPS dropout](#gps-dropout), [motor faults](#motor-faults-motorsfaults) |
+| Wind and turbulence | [Wind](#wind) |
+| Battery and temperature | [Battery](#battery-and-powertrain-battery), [temperature](#temperature-effects), [low-battery failsafe](#low-battery-failsafe-failsafelow_battery) |
+| Air drag and ground effect | [Aerodynamics](#aerodynamics-aerodynamics), [ground effect](#ground-effect-aerodynamicsground_effect) |
+| A payload | [Payload](#payload-payload) |
+| Wings | [Fixed wing](#fixed-wing-and-quadplanes-fixed_wing) |
+| Make each run slightly different | [Randomization](#model-mismatch-and-randomization) |
+| Control rates and delays | [4 Control](4_control.md#controller-timing-and-latency) |
+| Which algorithm runs, the mission, or sensor delays | [7 Experiments](7_experiments.md) |
+| A rover, car, or tractor | [8 Ground vehicles](8_ground_vehicles.md#configuration) |
 
 ## Combining files
 
@@ -30,21 +68,16 @@ its own overrides:
 }
 ```
 
-**Merge rules:**
+**How files are combined:**
 
-- Built-in defaults come first, then each `--drone` file in order. A file's
-  `extends` parents apply just before the file itself, in listed order and
-  recursively. Cycles are rejected.
-- Objects merge key by key. **Lists and single values replace the earlier
-  value whole**: two files that each set `sensors.gps.dropout.zones` do not
-  combine their zones; the later list wins.
-- Only the final merged result is validated. A layer may be incomplete on its
-  own (for example turbulence in one file and `wind.enabled` in another).
-- `drone-resolved.json` records `sources` (every file in merge order, parents
-  included) and `provenance` (for each setting a file supplied, the file
-  that last set it). Settings not listed there are built-in defaults. The
-  configuration hash depends only on the merged settings, so the same
-  settings give the same hash however they were split across files.
+- The defaults come first, then each file in order. A later file wins.
+- A file's `extends` files come just before the file itself.
+- Sections are merged key by key. **Lists are replaced as a whole.** Example: if
+  two files each set `sensors.gps.dropout.zones`, only the zones of the later
+  file remain.
+- Only the final result is checked, so one file may be incomplete on its own.
+- `drone-resolved.json` in the results shows every value (and, under
+  `provenance`, which file set it).
 
 | Folder | Example files | Purpose |
 | --- | --- | --- |
@@ -92,19 +125,17 @@ put combinations in `scenarios/`.
 
 ## Loading rules
 
-The package `simulation/gazebo/config/` loads versioned JSON
-(`schema_version: 1`), merges the layers over built-in defaults, and
-validates the result. No file is required. Unknown keys (reported with the file that supplied them),
-unsupported versions, non-finite numbers, wrong types, and invalid
-physical/timing combinations fail before Gazebo starts. JSON has no
-comments.
+Mistakes are caught before Gazebo starts: unknown names, wrong types, and
+combinations that can't work. The message names the setting, and for unknown
+names also the file. JSON files can't have comments.
 
-The same resolved settings feed SDF generation, thrust allocation, command
-validation, motor plugins, sensor subscriptions, and Rerun. Generated runs,
-including `--generate-only`, save `drone-resolved.json` with every value,
-derived total mass, weight, effective rotor thrust limit, and a SHA-256 hash
-also recorded in the summary. A configuration cannot be applied to a saved
-`--world`; regenerate from a scene instead.
+Every generated run saves all its settings in `drone-resolved.json`, with the
+total mass, weight, and thrust limit. The settings also get a fingerprint
+(SHA-256), which `summary.json` repeats, so you can tell whether two runs used
+the same ones.
+
+Settings can't be used with a saved world (`--world`), because the drone in that
+file is already finished.
 
 ### Where to change the code
 
@@ -120,22 +151,6 @@ For example, to add a sensor setting `warmup_s` where 0 means "off": add
 `"warmup_s": 0.0` to the sensor in `defaults.py`, and add `"warmup_s"` to
 `NONNEGATIVE_SCALAR_KEYS` in `schema.py`. Without the second step, 0 is
 rejected, because numbers must be positive by default.
-
-```json
-{
-  "schema_version": 1,
-  "vehicle": {"body_mass_kg": 1.8},
-  "motors": {"max_thrust_n": 7.0},
-  "pilot": {"climb_mps": 0.4},
-  "sensors": {
-    "imu": {
-      "rate_hz": 100,
-      "acceleration_mps2": {"bias": [0.02, -0.01, 0.03], "noise_stddev": [0.08, 0.08, 0.08]}
-    },
-    "gps": {"horizontal_position_m": {"noise_stddev": 0.5}}
-  }
-}
-```
 
 ## Sections
 
@@ -253,10 +268,10 @@ mount. `configs/vehicles/randomized.json` is a moderate example, and
 batch seeds also reseed `randomization.seed`.
 
 Verified in lockstep:
-- **Centre-of-mass offset:** a 1 cm offset along x makes the
-  integral-free built-in controller hold a 4.8° attitude error
-  (m·g·c / K_att) and settle at 0.67 m along x after 20 s, against 0.69 m
-  predicted (g·tan(e) / K_pos).
+- **Centre-of-mass offset:** a load that sits just 1 cm off centre
+  makes the drone hover 0.67 m beside its target, tilted by 4.8°. The built-in
+  controller has no integral term, so it never corrects this. Theory predicts
+  0.69 m (g·tan(e) / K_pos).
 - **Randomized square:** six randomized vehicles flew the square with
   0.43 ± 0.26 m tracking RMSE, against 0.10 m for the nominal vehicle.
 
@@ -711,9 +726,9 @@ Observed in lockstep with the default vehicle hovering at 1 m:
   0.5 s later, ending inverted. A quadrotor needs fault-tolerant control
   (giving up yaw) to survive a lost motor; the built-in controller has none.
 - `motor_degraded.json` (rotor 1 at 70 % from 5 s): no flip or saturation,
-  but it sank 0.86 m and drifted 5.2 m. The controller has no integral term,
-  and its anti-windup keeps the setpoint within 1.5 m of the vehicle, so a
-  persistent thrust deficit moves the whole vehicle instead of being trimmed.
+  but it sank 0.86 m and drifted 5.2 m. The controller has no integral term. If the
+  rotors keep giving too little thrust, it does not add more: the drone settles
+  lower, or drifts.
 
 ## ESC command path and telemetry (`motors.esc`)
 
@@ -808,9 +823,10 @@ from its losses I²R and cools towards ambient:
 | `resistance_coefficient_per_c` | 1/°C | 0.028 | k_R; resistance doubles at about 0 °C |
 | `capacity_coefficient_per_c` | 1/°C | 0.006 | k_C; 15 % less capacity at 0 °C |
 
-**IMU (`sensors.imu.temperature`, `sensors/imu/temperature.py`).** The die
-warms after power-on, `T = T_ambient + rise · (1 − exp(−t/τ))` with t from
-the first sample, and each axis gains a bias `coefficient · (T − calibration_c)`.
+**IMU (`sensors.imu.temperature`, `sensors/imu/temperature.py`).** The sensor chip
+warms up after power-on: `T = T_ambient + rise · (1 − exp(−t/τ))`. The further it
+is from its calibration temperature, the larger the error on each axis:
+`coefficient · (T − calibration_c)`.
 It is applied after the Allan-variance errors and before vibration and
 faults.
 
@@ -914,9 +930,10 @@ the ambient temperature during keyboard flight does not change it.
 
 ### Quadratic body drag (`aerodynamics.body_drag`)
 
-`F = −½ ρ (Cd·A)_i v_i |v_i|` per body axis, with v the airspeed (velocity
-minus the current wind target) and `drag_area_m2` the drag area Cd·A per
-body axis (default [0.012, 0.012, 0.03] m²). Python applies it every odometry
+`F = −½ ρ (Cd·A)_i v_i |v_i|` for each body axis.
+Here v is the speed through the air, so wind counts. `drag_area_m2` is Cd·A per
+axis (default [0.012, 0.012, 0.03] m²). Twice the speed gives four times the
+drag. Python applies it every odometry
 sample through Gazebo's ApplyLinkWrench system
 (`simulation/gazebo/body_drag.py`). Measured on gz-sim 8: persistent wrenches
 are in world axes and **accumulate**, so each update publishes only the
@@ -950,9 +967,9 @@ re-ingest their own wake and lose thrust. Mean factor
 `1 − thrust_loss · exp(−((d / v_i − 1) / 0.4)²)` for descent speed d
 (`thrust_loss` default 0.3), multiplied by seeded per-rotor fluctuation of
 standard deviation `fluctuation_std` (0.1) scaled by depth in the state.
-Commanding a 5.6 m/s descent with the default vehicle, thrust fell to the
-full 30 % loss and the vehicle descended at 6.1 m/s on average instead of
-5.1 m/s, ending 8.7 m lower.
+In a test with a commanded descent of 5.6 m/s, the
+rotors lost the full 30 % of thrust. The drone fell at 6.1 m/s instead of
+5.1 m/s, and ended 8.7 m lower.
 
 ### Blade flapping
 
@@ -973,10 +990,9 @@ system (`simulation/gazebo/payload.py`); off by default.
 | `drop_s` | null | Scheduled drop time (s) |
 | `pickup_radius_m` | 0.3 | Maximum hook-to-payload distance for pickup |
 
-Dropping detaches it and it falls under physics. Gazebo re-attaches a child
-wherever it currently is, so pickup is only requested when the payload is
-within `pickup_radius_m` of the hook point, and it stays at that relative
-pose (it does not snap onto the hook). With ground start the drone stands on
+Dropping detaches it and it falls under physics. You can pick up a
+payload only within `pickup_radius_m` of the hook. It then stays where it was
+relative to the hook: it does not jump onto it. With ground start the drone stands on
 its payload. The hover check includes payload mass. During keyboard flight
 key 8 drops it or, within reach, picks it up.
 
@@ -1068,9 +1084,8 @@ c_m·k_t·ω³ model, so quad results are unchanged.
 A synthetic pitot-static sensor along body +x (`sensors/airspeed.py`); off
 by default. It measures Δp = `scale`·½ρu² + `offset_pa` + N(0,
 `noise_std_pa`²) and reports indicated airspeed √(2Δp/ρ₀) with ρ₀ =
-1.225 kg/m³. Δp uses the configured (site) density, so indicated airspeed
-reads √(ρ/ρ₀) ≈ 0.95 of true airspeed at the default site, as a real pitot
-at 650 m and 25 °C would. `outages_s` intervals model a blocked pitot (Δp reads only
+1.225 kg/m³. The air at 650 m is thinner than at sea level, so the
+sensor reads about 5 % too low. A real one does the same. `outages_s` intervals model a blocked pitot (Δp reads only
 offset and noise).
 - **Logging:** Rerun shows `airspeed/measured`.
 - **Bus:** the sensor bus carries `airspeed`.
@@ -1162,9 +1177,9 @@ layout ([Vehicle and motors](#vehicle-and-motors)).
 | `10in_4s` | 1.54 kg | 2.3 | 66 % | 40 ms | 4S 5000 mAh | 7.7 rad/s, 0.75 |
 | `heavy_lift` | 6.0 kg | 2.1 | 69 % | 80 ms | 6S 16000 mAh | 5 rad/s, 0.7 |
 
-**Gains.** The controller's attitude gains are torques per radian, not
-normalized by inertia, so each preset derives them from its inertia I and a
-chosen natural frequency ωn and damping ζ: `Kp = I·ωn²`,
+**Gains.** A small drone needs much smaller gains than a heavy one, because the
+attitude gains are torques. Each preset computes them from its inertia I, how fast
+it should react (natural frequency ωn), and its damping ζ: `Kp = I·ωn²`,
 `Kd = 2·ζ·ωn·I`, with ωn well below the motor bandwidth `1/τ`. Changing
 mass or inertia without retuning gains will make a vehicle sluggish or
 unstable.
@@ -1175,18 +1190,16 @@ unstable.
   speed, and the identified 72 ms motor lag come from RotorPy's Crazyflie
   parameters (Förster 2015; Eschmann et al. 2024). Its Izz (2.89e-5) violates
   the rigid-body triangle inequality (Izz ≤ Ixx + Iyy = 2.86e-5), so the
-  preset uses 2.85e-5. With that yaw-moment coefficient the power model
-  predicts about 18 W of hover shaft power, roughly 2–3× a real Crazyflie,
-  so the battery is left off rather than giving a misleading endurance.
+  preset uses 2.85e-5. The battery is
+  off: the power model would give two to three times the power of a real
+  Crazyflie, and so a wrong flight time.
 - `racing_5in`: 5.1-inch props, about 1.6 kgf per motor near 32 000 rpm;
   220 mm frame. Includes the 250 Hz attitude / 50 Hz position control timing
   with publish-on-send, still-air drag (0.15/s), and a 10 m/s² acceleration
   limit.
-- `freestyle_5in`: the acrobatic sibling of the racer, flown the same way (acro mode on real
-  drones) but heavier (sturdier frame and a GoPro-class camera on top, which
-  raises roll/pitch inertia), with mid-range motors and props (about 1.45 kgf
-  per motor near 28 000 rpm) for smooth throttle control, and slightly softer
-  attitude tuning. Includes the 250/50 Hz control timing and still-air drag.
+- `freestyle_5in`: like the racer, but for tricks. It is
+  heavier, with a stronger frame and an action camera on top. Its motors are milder
+  (about 1.45 kgf each near 28 000 rpm), and its tuning is slightly softer. Includes the 250/50 Hz control timing and still-air drag.
 - `10in_4s`: see the motor and propeller notes below.
 - `heavy_lift`: 15-inch props, about 3.2 kgf per motor; 700 mm frame; hover
   shaft power about 530 W (momentum theory with figure of merit 0.7 gives
@@ -1224,12 +1237,11 @@ schema does not allow.
 ## Motor and propeller preset
 
 `configs/vehicles/10in_4s.json` describes a plausible 1.5 kg quad with
-10-inch propellers on a 4S pack. The default thrust coefficient (8.55e-6
-N·s², 8.55 N at 1000 rad/s ≈ 9500 rpm) and reaction moment ratio (0.016 m)
-are already in the range of published 10-inch propeller data (about 0.9 kgf
-per rotor near 10 000 rpm), so the preset keeps them and adds slower motor
-response (40/60 ms up/down, typical of larger propellers), a full 5000 mAh
-battery, still-air drag, and ground effect. In a 20 s hover it stayed within
+10-inch propellers on a 4S pack. The default motors already match
+published data of 10-inch propellers: 8.55 N at 1000 rad/s, about 9500 rpm. So this
+preset keeps them. It adds what a real 10-inch drone also has: slower motors (40 ms
+to speed up, 60 ms to slow down), a full 5000 mAh battery, air drag, and ground
+effect. In a 20 s hover it stayed within
 7 cm and used 1.3 Wh. These are plausible values, not a measured vehicle;
 gains are not retuned.
 
@@ -1604,15 +1616,15 @@ Not modelled: ground effect on the static port, temperature, and altitudes
 above 11 km. The EKF
 does not use the barometer yet; see [6 Roadmap](6_roadmap.md).
 
-The example `configs/sensors/baro.json` (1.5 m offset, 0.5 m drift,
-0.15 m noise) gave, in a 10 s Gazebo hover, a mean error of 1.38 m and a
-standard deviation of 0.16 m against 650 m + true height.
+**Example:** `configs/sensors/baro.json` has an offset
+of 1.5 m, drift of 0.5 m, and noise of 0.15 m. In a 10 s hover the height was 1.38 m
+off on average, and moved around that by 0.16 m.
 
 ## EKF settings
 
 The `ekf` section holds estimator priors and assumptions, deliberately
 separate from the actual simulated sensor errors; values are never shared
-silently. See [5 Estimation](5_estimation.md#configuration).
+silently. See [5 Estimation](5_estimation.md#settings).
 
 ## GPS dropouts and wind
 
@@ -1753,10 +1765,9 @@ then optionally clamped to `±clip_limit_mps2`.
 
 - Amplitudes are peak m/s², phases degrees, frequency Hz in absolute
   simulation time; applied in IMU sensor axes before the mount rotation.
-- `random_std_mps2` are per-axis stationary standard deviations (not
-  densities) of a first-order correlated Gaussian process with time constant
-  `random_correlation_s`, updated exactly over each sample interval, started
-  in its stationary distribution, from a local seeded RNG.
+- `random_std_mps2` is the strength of random shaking for each axis (standard
+  deviation, m/s²). `random_correlation_s` is how long a shake lasts. The shaking is
+  the same for the same seed.
 - `clip_limit_mps2` (`null` disables) clips the complete specific force,
   including gravity response and Gazebo noise, so clipping can bias the mean.
   The example ±2 g limit deliberately clips some z peaks.

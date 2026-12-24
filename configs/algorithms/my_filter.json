@@ -1,0 +1,8 @@
+{
+  "algorithms": {
+    "estimator": "filter",
+    "estimator_options": {
+      "filter": "robotlab.estimation.my_filter:MyFilter"
+    }
+  }
+}

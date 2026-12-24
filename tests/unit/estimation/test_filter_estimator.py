@@ -218,3 +218,9 @@ def test_wheel_motion_from_encoders_and_raw_passthrough() -> None:
         MeasurementConverter({}, REFERENCE, {}, kinds=("wheel_encoders",))
     raw = RangeReading(2.0)
     assert convert.convert("rangefinder", raw) is raw
+
+
+def test_starter_filter_of_the_tutorial_runs():
+    starter = "robotlab.estimation.examples.starter_filter:MyFilter"
+    report = check_estimator(FilterEstimator, {"filter": starter})
+    assert report.final_position_error_m < 1.0

@@ -3,7 +3,7 @@
 These rules apply to every session, for both coding agents and human
 contributors. Read them before changing anything. How to run the project is
 in [README.md](README.md); design, behavior, and reference material are in
-[docs/](docs/1_overview.md), which you should read in numbered order.
+[docs/](docs/1_overview.md).
 
 ## 1. Working method
 
@@ -124,19 +124,25 @@ in [README.md](README.md); design, behavior, and reference material are in
 
 Documentation must match the code at the end of every change.
 
+Write for a reader who is new to the subject: plain words, short sentences,
+the main point first, and an example where something is hard to understand.
+`tests/unit/test_docs.py` checks links and the files that the docs name.
+
 | File | Contents | Update when |
 | --- | --- | --- |
 | `AGENTS.md` | These rules | Project rules change |
-| `README.md` | Setup, how to run, CLI options, tests | User-facing commands or options change |
+| `README.md` | Quick start, installation, CLI options, tests | User-facing commands or options change |
 | `docs/1_overview.md` | Purpose, status, architecture, conventions | Packages, boundaries, or conventions change |
 | `docs/2_simulation.md` | Gazebo missions, worlds, sensors, artifacts | Simulation workflow or outputs change |
 | `docs/3_configuration.md` | Drone JSON schema and disturbances | Config keys, defaults, or validation change |
 | `docs/4_control.md` | Controllers and the rotor-thrust API | Control behavior changes |
 | `docs/5_estimation.md` | EKF math and live estimation | Estimator behavior changes |
-| `docs/6_roadmap.md` | Proposed APIs and future work | Plans change or a proposal is implemented |
+| `docs/6_roadmap.md` | Only what is not done: known problems and ideas | Plans change or a proposal is implemented |
 | `docs/7_experiments.md` | Algorithm plug-ins, sensor bus, missions, metrics, batch runs | The harness or its contracts change |
 | `docs/8_ground_vehicles.md` | Wheeled robots: model, presets, settings, controllers, outputs | Wheeled-robot behavior or contracts change |
 | `docs/9_bipeds.md` | Bipeds in MuJoCo: models, settings, timing, outputs | Biped behavior or contracts change |
+| `docs/10_first_filter.md` | Tutorial with the starter filter | The filter contract, `robotlab-replay`, or the scores in it change |
+| `docs/11_commands.md` | Commands to copy | A command or an example file changes |
 
 When a proposal in the roadmap is implemented, move its description into the
 relevant numbered doc. Do not create new top-level docs; extend these, or add

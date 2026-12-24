@@ -1,133 +1,85 @@
 # 5. State estimation
 
-RobotLab's estimator is a GPS/IMU error-state EKF, run as an estimator
-plug-in on the [sensor bus](7_experiments.md#sensor-bus-and-delivery-timing-sensor_timing):
-as an observer (`configs/algorithms/ekf_observer.json`, control flies on
-truth) or in the loop (`ekf_in_the_loop.json`). It is initialized from
-declared priors and never receives simulator truth, true biases, wind, or
-fault-model information. Your own filters run the same way
-([Writing your own](#writing-your-own-filter)).
+An **estimator** works out where the robot is, how fast it moves, and how it
+is tilted, from imperfect sensors. This guide covers:
 
-```text
-sensor bus samples (imu, gps)
-      → FilterNode (timing, mounts, GPS → ENU) → GpsImuEkf.predict_imu / update_gps
-                                                        ↓
-                                              state channel → Rerun / estimates.jsonl
+- the built-in estimator, an EKF for GPS and IMU;
+- how to write your own filter;
+- how to test and compare filters.
+
+New to this? Start with [10 Your first filter](10_first_filter.md).
+
+Estimators never see the simulator's true position, true sensor errors, wind,
+or faults. RobotLab uses the truth only to make the sensor readings and to
+score the result.
+
+## Trying the built-in EKF
+
+```bash
+robotlab --headless --rerun --control-mode rotor-thrust \
+  --drone configs/missions/square.json --drone configs/sensors/sensor_errors.json \
+  --drone configs/algorithms/ekf_observer.json --drone configs/control/lockstep.json \
+  --duration 45 --output outputs/ekf
 ```
 
-| Module | Responsibility |
-| --- | --- |
-| `estimation/gps_imu_ekf/ekf.py` | The filter only (`GpsImuEkf`, an IMU-driven `RecursiveFilter`); `from_options` builds it from the `ekf` section |
-| `experiments/harness/algorithms.py` | `gps_imu_ekf`: the `filter` plug-in running `GpsImuEkf` (`gps_imu_ekf_options`, calibrated bias priors) |
-| `estimation/filter/` | Reusable for any recursive filter: `FilterNode` (sample checks, held driving readings, timing, publication), measurement conversion (mounts, ENU, wheel geometry), the `filter` plug-in, and the shared math ([building blocks](#shared-building-blocks)) |
-| `estimation/lie.py` | SO(3) helpers: `skew`, `right_jacobian`, `right_jacobian_inverse` |
-| `core/measurements.py` | Immutable `Sample`, `ImuReading`, `GpsReading`, `EstimatedState` |
-| `sensors/bus/streams.py` | Bounded in-process `Publisher`/`Channel`/`Subscription` fanout |
-| `core/geodesy.py` | WGS84 ↔ ECEF ↔ local ENU conversion |
+In Rerun, the blue drone is the true one and the pink one is the estimate. The
+tab **EKF vs truth** compares them.
 
-None of the numerical modules depend on Gazebo transport or Rerun.
+### Flying on the estimate
 
-## Numerical filter
+There are two ways to run an estimator:
 
-15-dimensional error state:
+| Settings file | The drone steers on | Use it to |
+| --- | --- | --- |
+| `configs/algorithms/ekf_observer.json` | the truth | test an estimator: it can be wrong without crashing the drone |
+| `configs/algorithms/ekf_in_the_loop.json` | **the estimate** | see whether the estimate is good enough to fly with |
 
-| State | Convention |
-| --- | --- |
-| Position, velocity | Body-origin, in a declared local ENU frame |
-| Attitude | xyzw quaternion rotating body vectors into local ENU |
-| Accelerometer bias | Body axes, m/s² |
-| Gyroscope bias | Body axes, rad/s |
-| Error covariance | 15×15, order: position, velocity, small right attitude error, accel bias, gyro bias |
-
-- **Prediction:** specific force plus world gravity (0, 0, −9.81), integrated
-  with body angular rate. IMU readings are held from the interval start; the
-  next IMU timestamp ends the interval. dt comes from explicit timestamps.
-- **Correction:** GPS gives local ENU antenna position with an explicit 3×3
-  covariance and receiver lever arm. Uses a Mahalanobis innovation gate,
-  Joseph-form covariance update, and attitude-error reset.
-- **Noise semantics:** `accel_std_mps2` and `gyro_std_rad_s` are isotropic
-  standard deviations **per IMU sample**. `accel_bias_walk` is in
-  (m/s²)/√s and `gyro_bias_walk` in (rad/s)/√s; bias-walk increments have
-  variance `walk² · dt` at interval ends.
-- **Initialization:** position, velocity, normalized attitude, bias priors,
-  and a positive-definite covariance, all supplied explicitly. By default
-  (`initialize_position_from_gps`) the first time-aligned GPS fix then
-  replaces the position prior: position = antenna fix minus the lever arm,
-  position covariance = that fix's covariance, cross-covariances cleared.
-  It counts as an initialization, not a correction (`updates.gps` and the
-  innovations start with the second fix; its time is `initialized_s.gps`).
-- **GPS covariance:** by default (`use_receiver_gps_accuracy`) each fix uses
-  the receiver's own 1-σ estimates from its `GpsStatus` (horizontal for
-  east/north, vertical for up, uncorrelated); fixes without valid ones fall
-  back to `gps_std_m`. The receiver's reports follow the configured GPS
-  error ([3 Configuration](3_configuration.md#gps-receiver-velocity-status-rtk-heading)),
-  e.g. 1.04 m horizontal and 2.06 m vertical for `sensor_errors.json`. Its
-  correlated part (60 s) still violates the filter's white-noise
-  assumption: on `step_wind_seeds` mean NEES is about 150 (consistent
-  ≈ 15), attitude RMSE 2.36°, GPS NIS 0.25.
-
-The right attitude error follows the error-state approach of
-[Solà, Quaternion kinematics for the error-state Kalman filter](https://arxiv.org/abs/1711.02508).
-This is an educational, simple discrete held-input model, not a reproduction
-of every model in that reference or a calibrated INS.
-
-**Limits:** stationary single-antenna GPS plus IMU does not fully constrain
-heading and all bias/attitude combinations. Delayed-update rewind and
-repropagation are not implemented.
-
-## Node and frames
-
-The node is `FilterNode` (`estimation/filter/node.py`), shared by every
-filter; for the EKF (driven by the IMU):
-
-- GPS latitude/longitude/altitude convert through WGS84 ECEF to local ENU.
-  The reference origin and altitude datum are explicit; altitude 650 m is not
-  local z = 650. The ENU frame must be aligned with the simulation world.
-- The node rotates an explicitly mounted IMU into body axes. Nonzero IMU
-  position offsets are rejected (no rotational lever-arm compensation).
-  GPS receiver offsets are in the measurement model. This EKF fuses GPS
-  position only; the shared node also converts GPS velocity, magnetometer,
-  and barometer measurements for filters that fuse them.
-- The first IMU sample sets the prior's time. IMU intervals must be positive
-  and at most `max_driver_interval_s` (0.1 s). The node validates frames, epochs, stream identity, and
-  sequence continuity, serializes handlers, and starts no threads.
-- Output: `node.outputs["state"]`, also `node.estimates`, a read-only
-  channel of `Sample[EstimatedState]`.
-  Consumers subscribe before dispatch, e.g.
-  `node.estimates.subscribe(capacity=128)`. Channels have bounded queues,
-  overflow policies (`error`, `drop_oldest`), timeouts, and closure.
-  Prediction and correction outputs may share timestamps with distinct
-  sequence numbers.
+To fly on your own filter, take the second file and replace the estimator by
+yours. The setting that matters is
+`"control_state_source": "estimate"` in the `algorithms` section.
 
 ## Writing your own filter
 
-Write only the mathematics; `estimation/filter/` does the rest. A filter
-is a class built as `cls(filter_options)` (or a factory named as
-`"pkg.mod:Class.from_options"`, as the built-in EKF does) with exactly
-one `predict_<kind>`, the stream that **drives** it, plus any `update_<kind>`
-methods and `state()`:
+You write one class with the maths. RobotLab handles the timing, the sensor
+positions, and the units. The class has:
 
-| Method | Called with |
+- exactly **one `predict_<sensor>`** method. That sensor drives the filter:
+  each reading moves the estimate ahead in time;
+- **one `update_<sensor>`** method for every sensor that corrects it;
+- **`state()`**, which returns the estimate.
+
+**Example:** `predict_imu`, `update_gps`, and `state` make a GPS and IMU
+filter. Add `update_baro`, and it also uses the barometer whenever one is
+switched on.
+
+| Method | You get |
 | --- | --- |
-| `predict_imu(ImuInput, dt_s)` | one IMU reading (specific force, angular rate) in body axes, held over `dt_s` |
-| `predict_wheel_encoders(WheelMotion, dt_s)` | per wheel: hub position and rolling direction in body x/y, rolling speed (m/s), held over `dt_s` |
-| `update_gps(GpsFix)` | ENU antenna position, 3×3 covariance, lever arm, optional ENU velocity and variance |
-| `update_magnetometer(MagneticField)` | field in body axes (µT) and covariance |
-| `update_baro(BaroAltitude)` | altitude above the GPS reference (m) and variance |
-| `update_wheel_encoders(WheelMotion)` | as above, as a correction (e.g. an IMU-driven ground-vehicle filter) |
-| `predict_<kind>` / `update_<kind>` for any other bus stream | its bus payload, unchanged |
-| `state()` | returns `EstimatedState` (covariance with RobotLab's right attitude error) |
+| `predict_imu(ImuInput, dt_s)` | Specific force (m/s²) and turn rate (rad/s) in the robot's axes. Assume they stay the same for `dt_s` seconds |
+| `predict_wheel_encoders(WheelMotion, dt_s)` | For each wheel: its position and rolling direction (robot's x and y), and its speed (m/s) |
+| `update_gps(GpsFix)` | Antenna position in metres east, north, up; its 3×3 covariance; where the antenna sits on the robot; velocity if the receiver reports it |
+| `update_magnetometer(MagneticField)` | Magnetic field in the robot's axes (µT), and its covariance |
+| `update_baro(BaroAltitude)` | Height above the GPS reference (m), and its variance |
+| `update_wheel_encoders(WheelMotion)` | As above, to correct a filter that the IMU drives |
+| `predict_<sensor>` or `update_<sensor>` for any other sensor | Its reading, unchanged |
+| `state()` | Return an `EstimatedState`. Attitude is a quaternion x, y, z, w; the covariance uses a right attitude error |
 
-Each `update_*` returns an `Innovation` (or None for an initialization),
-and the estimator fuses every enabled stream its filter has a method for;
-the driving stream must be enabled and cannot also be an update. Between
-driving samples the node predicts up to each measurement's time, so the
-streams may run at any rates; driving samples more than
-`max_driver_interval_s` apart (option, default 0.1 s) are rejected. With
-an IMU and wheel encoders, let the IMU drive and fuse the wheels as an
-update: prediction needs one continuous input, everything else is
-information to correct it with. An optional `summary()` returning a dict
-appears as `filter_summary` in `summary.json`. Select it with:
+**What an update returns.** Return an `Innovation`: how surprising the
+measurement was, and whether you accepted it. Return None if you used the
+measurement only to start the filter.
+
+**Which sensor should drive?** The one that is fast and never stops, usually
+the IMU. If you have an IMU and wheel encoders, let the IMU predict and the
+wheels correct.
+
+**Timing.** Sensors may have any rate. RobotLab predicts up to the exact time
+of each measurement before it calls your update. Two readings of the driving
+sensor may be at most 0.1 s apart (`max_driver_interval_s`); otherwise the
+run stops with an error.
+
+An optional `summary()` method returns a dictionary for `summary.json`. The
+exact rules are at the top of `estimation/filter/protocol.py`.
+
+### Selecting your filter
 
 ```json
 {"algorithms": {"estimator": "filter",
@@ -137,126 +89,102 @@ appears as `filter_summary` in `summary.json`. Select it with:
                                       "magnetometer_std_ut": 1.0, "baro_std_m": 0.5}}}
 ```
 
-Optional starting points: `estimation/examples/imu_gps_filter.py` (IMU-driven:
-6-state position/velocity Kalman filter, gyro-integrated attitude, GPS and
-barometer updates) and `estimation/examples/wheel_odometry_filter.py` (driven by
-wheel encoders: least-squares planar body velocity from the wheels'
-rolling speeds, position and yaw corrected by GPS). Check a filter with
-`check_estimator(FilterEstimator, options)`, the scenario suite, and
-`robotlab-replay ... --estimator filter --set
-'algorithms.estimator_options={...}'` (one estimator per replay when it
-needs its own options); compare filters on the synthetic scenarios with
-`robotlab-eval-estimators` and live, beside the EKF, as
-[observers](7_experiments.md#observer-estimators). On the 10 s lockstep square with sensor errors the
-IMU example replayed with 2.0 m position and 0.85° attitude RMSE (EKF: 1.6 m,
-1.3°); it estimates no biases, so it drifts on longer runs. On the
-`car_circle` scenario the wheel-odometry example scored 2 cm position
-and 0.09° heading RMSE with mean NIS 0.96 per degree of freedom; its
-sideways speed is observable only through the steering angle, so quantized
-encoder speeds make its velocity noisy (0.6 m/s RMS).
+- `filter`: your module and class. It is created as `MyEkf(filter_options)`.
+  A factory works too: `"mypkg.my_ekf:MyEkf.from_options"`.
+- `gps_std_m`, `magnetometer_std_ut`, and `baro_std_m`: how much noise to
+  expect from those sensors.
+
+### Examples to read
+
+| File in `estimation/examples/` | What it shows | Tested result |
+| --- | --- | --- |
+| `starter_filter.py` | The smallest filter that runs | See the [tutorial](10_first_filter.md) |
+| `imu_gps_filter.py` | Kalman filter for position and velocity; attitude from the gyro only | 2.0 m and 0.85° on a 10 s square with sensor errors (EKF: 1.6 m and 1.3°) |
+| `wheel_odometry_filter.py` | Driven by wheel encoders, corrected by GPS | 2 cm and 0.09° in the `car_circle` test |
+| `complementary_estimator.py` | A complete estimator without the filter helper | – |
+
+Their limits:
+
+- `imu_gps_filter.py` does not estimate sensor bias, so it drifts on longer
+  runs. Its default `accel_std_mps2` (0.2) is too optimistic for
+  `configs/sensors/noisy.json`: it then ignores the GPS and ends 17 m off. Use
+  2.0 there ([why](10_first_filter.md#d-a-kalman-filter)).
+- `wheel_odometry_filter.py` can see sideways speed only through the steering
+  angle, so its velocity is noisy (0.6 m/s).
 
 ### Shared building blocks
 
-A filter need not write its own Kalman algebra. `estimation/filter/` holds
-the pieces the EKF and both examples are built from:
+You don't have to write your own matrix algebra. `estimation/filter/` has the
+parts that the EKF and the examples use:
 
-- `StateLayout` (`state_layout.py`): named blocks of the error state, e.g.
-  `StateLayout.of("position", "velocity", "attitude", ("baro_offset", 1))`.
-  Standard names fix the conventions (`attitude`: right body-axes rotation
-  vector; `yaw`: heading error about world up; biases in body axes);
-  `index(name)` gives a block's slice, and `estimated_state(P, ...)` builds
-  the `EstimatedState` with the covariance marginalized to the reported
-  blocks.
-- Measurement models (`models.py`): `gps_position`, `gps_velocity`,
-  `baro_altitude`, `magnetometer_field`. Each takes the layout, the
-  converted measurement, and the nominal values, and returns a
-  `LinearizedMeasurement` (residual, Jacobian placed by block name, noise),
-  so one model serves any state that has the blocks it needs.
-- `kalman_update(P, measurement, gate_squared)` (`kalman.py`): NIS gate,
-  gain, and Joseph-form posterior; returns the correction δx (None when
-  gated) for the filter to apply to its own state (⊕ for rotations), and
-  the `Innovation` to return. `checked_covariance` validates priors.
+| Part | What it does |
+| --- | --- |
+| `StateLayout` (`state_layout.py`) | Names the blocks of your state, so you don't count rows. `StateLayout.of("position", "velocity")` has 6 rows, and `index("velocity")` gives rows 3 to 5 |
+| `gps_position`, `gps_velocity`, `baro_altitude`, `magnetometer_field` (`models.py`) | Compare a measurement with your state, and give the difference, the Jacobian, and the noise |
+| `kalman_update` (`kalman.py`) | One Kalman update. It rejects measurements that are too surprising |
 
-Adding a sensor to a filter is then one method, e.g.
+With these, adding a sensor is one short method:
 
 ```python
 def update_baro(self, baro: BaroAltitude) -> Innovation:
     z = baro_altitude(LAYOUT, baro, position_m=self.position)
     correction = kalman_update(self.P, z, self.baro_gate_squared)
-    if correction.delta is not None:
+    if correction.delta is not None:  # None: rejected
         self._inject(correction.delta, correction.covariance)
     return correction.innovation
 ```
 
-Jacobians are checked against finite differences in
-`tests/unit/estimation/test_measurement_models.py`.
+`correction.delta` is the change to add to your state. For attitude, turn it
+into a small rotation instead of adding it. Standard block names fix the
+meaning: `attitude` is a small rotation in the robot's axes, `yaw` is a turn
+around the vertical, and biases are in the robot's axes.
+`estimated_state(P, ...)` then builds the result for `state()`.
 
-## Running it
+## Testing and comparing filters
 
-```bash
-robotlab --headless --control-mode rotor-thrust --drone configs/missions/square.json \
-  --drone configs/algorithms/ekf_observer.json --drone configs/control/lockstep.json \
-  --duration 45 --output outputs/ekf
-```
+From quick to realistic:
 
-The sensor bus delivers the IMU and GPS samples in delivery order, after
-the error models and any modelled latency
-([7 Experiments](7_experiments.md#sensor-bus-and-delivery-timing-sensor_timing)).
-A GPS time inside an IMU interval is handled by **segmented propagation**:
-propagate with the held reading to the GPS time, correct, then continue to
-the next IMU sample. Process noise is applied per segment, without modelling
-correlated held-sample noise across the split; an educational approximation.
-A fix older than the filter time (e.g. after GPS latency) is counted in
-`rejected_timing.gps`, since there is no rewind; spatial outliers are gated
-separately. Lost fixes (dropouts, outages) never reach the bus, so IMU
-prediction simply continues and corrections resume on recovery.
+1. **`check_estimator`** (`robotlab.testing.plugins`) in a unit test: does the
+   filter follow the rules? Use it with `FilterEstimator` and your options.
+2. **`robotlab-replay`** on a recorded flight: a score in 2 seconds. The
+   [tutorial](10_first_filter.md) uses this.
+3. **`robotlab-eval-estimators`** on made-up motions, without Gazebo
+   ([scenarios](7_experiments.md#estimator-scenario-suite)).
+4. **As observers in one live flight**, next to the EKF
+   ([observers](7_experiments.md#observer-estimators)).
+5. **Steering the drone** on the estimate ([above](#flying-on-the-estimate)).
 
-**Requirements:** enabled IMU and GPS, body-origin IMU (rotated mounts
-allowed), generated ENU/WGS84 world with zero heading: the GPS origin is
-read from the generated SDF's spherical coordinates
-(`simulation/gazebo/world.py: reference_from_world`), never from truth or
-the first fix. Accelerometer vibration and the seeded IMU/GPS error models
-reach the EKF only as the resulting readings. See
-[3 Configuration](3_configuration.md#gps-dropouts-and-wind) and
-[IMU and GPS error models](3_configuration.md#imu-and-gps-error-models).
+[7 Experiments](7_experiments.md#metrics-metricsjson) explains the scores.
 
-The examples below were measured with the former `--ekf` observer (removed
-2026-10-25), which ran the same filter on the same readings.
+## How the built-in EKF works
 
-**Example behaviour with sensor errors.** A 30 s headless rotor-thrust hover
-with `configs/sensors/sensor_errors.json` showed:
+`estimation/gps_imu_ekf/ekf.py` is an error-state Kalman filter with 15 values:
 
-- The position estimate follows the correlated GPS error: about 1 m north and
-  −1.2 m vertical offset, which a white-noise GPS model cannot remove.
-- Roll/pitch gyro biases were recovered to within about 2e-4 rad/s.
-- Yaw gyro bias and horizontal accelerometer biases stayed near their priors
-  with large reported uncertainty, because a level hover cannot reveal them.
+| Block | Meaning |
+| --- | --- |
+| Position, velocity | Of the robot's centre, in metres east, north, up |
+| Attitude | Quaternion x, y, z, w: rotates the robot's axes to world axes |
+| Accelerometer bias | A constant error of the accelerometer (m/s²), robot's axes |
+| Gyro bias | A constant error of the gyro (rad/s), robot's axes |
 
-This is one seeded run, not a statistical evaluation.
+- **Predict:** add gravity to the measured force, and integrate it and the turn
+  rate until the next reading.
+- **Correct:** compare the GPS with the antenna's expected position. A fix that
+  is too far off is rejected (*gating*, limit `gps_gate_squared`).
+- **Start:** the first GPS fix sets the position
+  (`initialize_position_from_gps`). It counts as a start, not as a correction.
+- **GPS accuracy:** the EKF uses the accuracy that the receiver reports
+  (`use_receiver_gps_accuracy`). Without it, it uses `gps_std_m`.
 
-**Example behaviour with faults.** Waypoint flight through circuit gate G1
-(`--scene worlds/circuit.json --target 11 0 1.8 --duration 28`). A fault-free
-baseline accepted all 281 fixes with error ≤ 1 cm.
+The method follows
+[Solà, Quaternion kinematics for the error-state Kalman filter](https://arxiv.org/abs/1711.02508),
+in a simple form for learning.
 
-- `configs/faults/imu_faults.json`: spikes and the stuck axis raised position error
-  to at most 10 cm, with every GPS fix accepted. The 0.02 rad/s yaw gyro bias
-  step went **undetected**: heading error reached 3° at 18 s and 17° at 24 s
-  while the drone hovered, because a hover cannot reveal heading.
-- `configs/faults/gps_faults.json`: the filter **diverged** (hundreds of metres).
-  The gate first rejected a 4.6 m multipath jump; position uncertainty then
-  grew until the jump was accepted, tilting the attitude estimate about 9° to
-  explain it. When the episode ended, true fixes were rejected as outliers
-  for the rest of the run (188 rejected, 64 accepted) and the tilt error
-  integrated into drift. This "gate lock-out" is a known EKF failure mode.
+### Settings
 
-These runs expose missing robustness rather than test a recovery path: the
-filter has no fault detection and no re-initialization after repeated GPS
-rejections.
-
-## Configuration
-
-The `ekf` section of the drone JSON (all defaults listed in
-`configs/vehicles/quad_x.json`) is independent of simulated sensor errors:
+The `ekf` section holds what the filter **believes**. It is separate from the
+real sensor errors, so you can see what happens if the filter believes the
+wrong thing.
 
 ```json
 {
@@ -272,48 +200,118 @@ The `ekf` section of the drone JSON (all defaults listed in
 }
 ```
 
-- Position/velocity priors are local ENU at the world's geodetic origin;
-  attitude is body-to-ENU roll/pitch/yaw in degrees; bias priors are body
-  axes. The default position prior is zero, not the true spawn; with
-  `initialize_position_from_gps` (default) the first fix replaces it.
-- Initial uncertainties are scalar standard deviations per axis (attitude in
-  degrees), squared into the covariance.
-- `gps_std_m` gives three positive ENU standard deviations (used for fixes
-  without valid receiver accuracies, or for all fixes with
-  `use_receiver_gps_accuracy: false`); `gps_gate_squared` is the squared
-  Mahalanobis threshold.
-- *Migration (2026-10-22):* set `initialize_position_from_gps` and
-  `use_receiver_gps_accuracy` to false to reproduce earlier EKF results.
-  On `step_wind_seeds` the change lowered attitude RMSE from 2.23° to
-  2.05° and mean NEES from 137 to 110; GPS NIS fell from 0.27 to 0.18
-  (more conservative GPS weighting); the batch baseline was re-saved.
-- *Migration (2026-10-25):* `reorder_capacity`, `max_sensor_lag_sim_s`,
-  and `sensor_watchdog_wall_s` belonged to the removed `--ekf` observer and
-  are no longer accepted (recordings that carry them still replay).
+| Setting | Meaning |
+| --- | --- |
+| `initial_...` | Where the filter thinks it starts. The default position is zero, not the true one |
+| `initial_..._std_...` | How unsure it is about that, per axis |
+| `gps_std_m` | Expected GPS noise east, north, up |
+| `accel_std_mps2`, `gyro_std_rad_s` | Expected noise of **one IMU reading** |
+| `accel_bias_walk`, `gyro_bias_walk` | How fast the biases may change, in (m/s²)/√s and (rad/s)/√s |
 
-## Outputs
+`configs/vehicles/quad_x.json` lists every setting with its default.
 
-`estimates.jsonl` records integer simulation time, sequence/epoch, ENU frame,
-position, velocity, attitude, biases, full 15×15 covariance, and input
-ancestry; it grows quickly at high IMU rates. (Plug-in estimators may
-publish partial estimates, with `null` for absent blocks; see
-[7 Experiments](7_experiments.md#algorithm-plug-ins-algorithms).) `summary.json` adds EKF input
-and dispatch counts, GPS corrections and outliers (`updates`, `outliers`),
-timing rejections (`rejected_timing`), the filter's initialization and bias
-priors (`filter_summary`),
-`gps_modeled_drops`, queue high-water mark, pending samples, and
-initialization/control-feedback provenance. In Rerun, the magenta vehicle and
-path are the estimate and the **EKF vs truth** tab compares positions only at
-matching timestamps. Truth is used there for evaluation, never by the EKF.
+### What it needs
 
-## Verification status
+- An IMU at the robot's centre (it may be rotated), and a GPS (it may be
+  anywhere on the robot).
+- A world made by RobotLab. The filter takes the map's origin from the world
+  file, never from the truth. GPS height is height above sea level: 650 m
+  there is 0 m in the world.
 
-Unit tests cover hover, yaw integration, GPS drift reduction, lever arms,
-outlier gates, covariance, prediction Jacobians, GPS conversion, rotated IMU
-input, timing rejection, intermediate GPS corrections, calibrated IMU
-values, measurement conversion, the generic estimator and example filter,
-bounds, mount restrictions, output fanout, and closure. Opt-in native tests
-(`ROBOTLAB_TEST_GAZEBO=1`, `tests/integration/test_gazebo_ekf.py`) fly a
-moving drone with unaligned IMU/GPS rates, plus noisy/rotated sensors, and
-wind with a modelled GPS outage.
-Rerun appearance needs a separate visual check.
+### What it can't do
+
+- **Tell heading while hovering.** One GPS antenna says where you are, not
+  which way you face. Heading becomes visible only when the drone accelerates.
+- **Remove slowly drifting GPS error.** The filter expects a new, independent
+  error at each fix. Real GPS errors stay similar for a minute or so, and no
+  filter can see that with these sensors alone.
+- **Use late measurements.** It can't go back in time. A fix that arrives after
+  a newer IMU reading is dropped and counted in `rejected_timing.gps`.
+- **Recover from being wrong.** It has no fault detection and does not restart.
+
+### Measured behaviour
+
+Single runs, to show typical effects.
+
+**With realistic sensor errors** (`sensor_errors.json`, 30 s hover): the
+estimate followed the drifting GPS error, about 1 m north and 1.2 m down. It
+found the roll and pitch gyro biases to within 0.0002 rad/s. It could not find
+the yaw gyro bias or the horizontal accelerometer biases, because a level
+hover does not show them. Its attitude error was 2.36° in the
+`step_wind_seeds` batch, and it was too sure of itself (mean NEES 150, where
+15 would be right).
+
+**With faults** (a flight through gate G1 of the circuit; without faults the
+error stayed below 1 cm):
+
+| Settings file | What happened |
+| --- | --- |
+| `configs/faults/imu_faults.json` | Spikes and a stuck axis cost at most 10 cm. A sudden yaw gyro error stayed **unnoticed**: the heading was 17° off after 24 s of hovering |
+| `configs/faults/gps_faults.json` | The filter **got lost**, by hundreds of metres (below) |
+
+How it got lost is worth knowing. The GPS jumped by 4.6 m, and the filter first
+rejected the jump. While it rejected fixes it became less sure of its position,
+until it accepted the wrong ones and tilted its attitude by 9° to explain them.
+When the GPS was right again, the filter rejected the *correct* fixes for the
+rest of the flight. This is called **gate lock-out**, a known weakness of this
+kind of filter.
+
+## How it fits together
+
+```text
+sensor bus (imu, gps, ...)
+   → FilterNode: checks times, converts units and positions
+      → your filter: predict_... / update_...
+         → estimate → Rerun, estimates.jsonl, scores
+```
+
+| Code | Job |
+| --- | --- |
+| `estimation/filter/node.py` | Calls your filter in the right order and at the right times |
+| `estimation/filter/measurements.py` | Converts readings: sensor mounts, GPS to metres, wheel geometry |
+| `estimation/filter/estimator.py` | The `filter` option: connects a filter to a run |
+| `estimation/gps_imu_ekf/ekf.py` | The built-in EKF, and nothing else |
+| `estimation/lie.py` | Rotation maths: `skew`, `right_jacobian`, and its inverse |
+| `core/measurements.py` | `Sample`, `ImuReading`, `GpsReading`, `EstimatedState` |
+| `core/geodesy.py` | GPS latitude and longitude to metres, and back |
+
+None of this code depends on Gazebo or Rerun.
+
+The node also checks every sample: correct type and frame, no gaps, and time
+always moving forward. A violation stops the run with an error. A lost GPS fix
+is not a violation: the filter simply keeps predicting.
+
+In code outside a run, read estimates with
+`node.estimates.subscribe(capacity=128)`.
+
+## Results
+
+`estimates.jsonl` has one line per estimate: time, position, velocity,
+attitude, biases, and covariance. Parts that your filter does not estimate are
+`null`. The file grows quickly.
+
+`summary.json` has, under `algorithms.estimator_summary`:
+
+| Entry | Meaning |
+| --- | --- |
+| `updates`, `outliers` | Corrections accepted and rejected, per sensor. **Many outliers are a warning sign** |
+| `rejected_timing` | Measurements dropped because they came too late |
+| `initialized_s` | When the first measurement of a sensor set the state |
+| `filter_summary` | What your own `summary()` returned |
+
+## Tests
+
+Unit tests are in `tests/unit/estimation/`. They cover the maths (also against
+numerical derivatives), timing, conversions, and the examples.
+`tests/integration/test_gazebo_ekf.py` flies the EKF in Gazebo.
+
+## Older recordings and results
+
+- *2026-10-22:* the first GPS fix now sets the position, and the receiver's
+  own accuracy is used. Set `initialize_position_from_gps` and
+  `use_receiver_gps_accuracy` to false for the old behaviour. On
+  `step_wind_seeds`, the attitude error fell from 2.23° to 2.05° and NEES from
+  137 to 110.
+- *2026-10-25:* the `--ekf` option was removed; use `ekf_observer.json`. The
+  settings `reorder_capacity`, `max_sensor_lag_sim_s`, and
+  `sensor_watchdog_wall_s` went with it. Old recordings still replay.

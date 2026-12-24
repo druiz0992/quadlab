@@ -1,19 +1,14 @@
 # 9. Bipeds in MuJoCo
 
-Bipeds are the only robots simulated in MuJoCo; multirotors and wheeled
-robots stay in Gazebo, so no vehicle is modelled twice. A biped run shares
-the sensor bus, the IMU error model, the health-verdict shape, and the
-output conventions with the Gazebo robots, but has its own settings
-(`simulation/mujoco/config.py`) and its own step-based loop
-(`experiments/biped/biped_loop.py`). Contact, friction, and servo behaviour come
-from MuJoCo and the model file: results are not comparable with Gazebo
-physics, and the servos are MuJoCo position actuators (an approximation of
-the real ones, not a calibrated model).
+Two-legged robots run in **MuJoCo**, a simulator that is good at contacts. All other robots run in Gazebo.
+Don't compare numbers between the two: their physics differ.
 
-**Status:** the backend core, the joint-level controller contract, the
-ONNX policy runner (Pollen's Microduck policies), keyboard walking, and a
-Rerun view are implemented. More sensors and an RL environment are planned
-([6 Roadmap](6_roadmap.md#bipeds)).
+| Robot | What it can do |
+| --- | --- |
+| Test biped (built in) | Stand still. It has wide feet |
+| Microduck, a small robot by Pollen Robotics | Walk with a ready-made policy and the keyboard |
+
+You can write a controller for the joints. The sensors are an IMU and joint encoders.
 
 ## Running
 
@@ -31,21 +26,13 @@ curl -L --create-dirs -o ../microduck-policies/velstand.onnx \
 robotlab --config configs/bipeds/microduck_walk.json --keyboard --output outputs/duck-walk
 ```
 
-The Microduck model is not copied here: its meshes are CC BY-NC-SA 4.0
-(the MJCF is Apache-2.0), so `biped.model_path` points at your checkout and
-`summary.json.robot.model` records its path, commit, and local changes.
-Holding the STAND pose without a balance policy, the Microduck tips over in
-about a second (verdict `failed`, `fallen`); the built-in test biped
-(`builtin:test_biped`, wide feet, statically stable) stands. Gazebo-only
-options (`--world`, `--edit`, `--render-sensors`, `--scene`,
-`--target`, `--control-mode`) are rejected.
-
-`--keyboard` opens a key window (↑/↓ walk, ←/→ turn, A/D step sideways,
-Esc ends; maxima and ramp in `biped.keyboard`) and paces the run to real
-time; `--keyboard` or `--rerun` shows the robot's bodies and trunk/command
-plots in Rerun and records `biped.rrd`. MuJoCo's own viewer is not used:
-its passive mode crashed or hung on shutdown in about half of the tries
-here (MuJoCo 3.17, X11).
+- The Microduck's 3D shapes have a licence that forbids copying them here. That is why you download the model
+  next to this project; `biped.model_path` points to it.
+- Without a policy the Microduck falls over in about a second. That is normal.
+- **Keys:** ↑/↓ walk, ←/→ turn, A/D step sideways, Esc ends.
+- `--keyboard` or `--rerun` shows the robot in Rerun and records `biped.rrd`.
+- Options that only make sense for Gazebo are refused: `--world`, `--edit`, `--render-sensors`, `--scene`,
+  `--target`, `--control-mode`.
 
 ## Model, settings, and timing
 
@@ -62,29 +49,26 @@ here (MuJoCo 3.17, X11).
 | `algorithms` | `controller`, `controller_options`, `control_state_source` (`truth` or `sensors`) |
 | `health` | `fall_tilt_deg`, `fall_height_fraction` |
 
-The model needs one free joint (the trunk), the IMU site, the keyframe, and
-only position actuators on hinge or slide joints. RobotLab sets the step
-and gravity (0, 0, -9.81) m/s², reporting the model's own values in
-`summary.json.robot.model.overrides`. Every rate must be a whole number of
-physics steps (default 2 ms: control 50 Hz, IMU 250 Hz, encoders 50 Hz), so
-timestamps are exact integer nanoseconds. Joint encoders are read before
-the control update of their step; an IMU sample at time t depends on the
-command applied at t, so it reaches the bus one step later.
+**To use your own model** (MJCF), it needs a trunk that moves freely, a place for the IMU, a start pose
+(keyframe), and position motors on its joints. RobotLab sets the time step and gravity itself, and reports the
+model's own values in `summary.json.robot.model.overrides`.
+
+Every rate must fit a whole number of physics steps (2 ms). By default: control 50 Hz, IMU 250 Hz, encoders
+50 Hz. An IMU reading arrives one step after it was measured.
 
 ## Controllers
 
-A controller (`control/legged.py`) is built as `cls(context, options)`;
-`context.legged` holds the joint names (MJCF actuator order), target
-bounds, servo gains, initial targets, and control rate, and
-`context.sensors` the IMU mount. Every control period the mission calls
-`update(state, request, dt_s)` and applies the returned `JointTargets`
-(rad per joint). `state` has the newest `joint_encoders` and `imu` bus
-samples and, with `algorithms.control_state_source: "truth"` (default), the
-trunk's true pose (`trunk`, a stand-in for an onboard attitude filter);
-`"sensors"` leaves it out. `request` (`WalkCommand`) comes from the
-keyboard, else None. Targets outside the bounds are clipped and counted per
-joint (`summary.json.control.limited_commands`); a wrong length or
-non-finite target fails the run.
+A controller is a class with one method: `update(state, request, dt_s)`. It returns the wanted angle of every
+joint (`JointTargets`, rad), 50 times per second.
+
+| You get | Contents |
+| --- | --- |
+| `context.legged` | Joint names and order, limits, motor gains, and the start pose |
+| `state` | The newest joint and IMU readings, and the true pose of the trunk (`trunk`) |
+| `request` | The walking command from the keyboard, or None |
+
+With `control_state_source: "sensors"` you don't get the true pose. Angles beyond the limits are cut off and counted
+in `limited_commands`.
 
 | `algorithms.controller` | Behaviour |
 | --- | --- |
@@ -95,27 +79,18 @@ non-finite target fails the run.
 
 ## Pollen's policies (`onnx_policy`)
 
-`algorithms.controller: onnx_policy` (`control/onnx_policy.py`) runs an
-exported Microduck policy at 50 Hz: observation (61 for 14 joints) = gyro,
-projected gravity, joint angles minus the default pose, joint velocities,
-previous action, and a 13-value command (walking twist, then head and body
-pose held at zero); target = default + scale · action. The model's
-metadata must list the robot's joints in the same order and this layout;
-its `default_joint_pos` and `action_scale` are used. LSTM exports
-(`h_in`/`c_in`) keep their state between periods. Options: `policy_path`,
-`action_scale` (override), `twist` and `twist_after_s` (a constant
-command when nobody drives).
+A **policy** is a small neural network, trained to walk. `onnx_policy` (`control/onnx_policy.py`) runs one that Pollen
+Robotics trained for the Microduck.
 
-Verified on 2026-10-25 (microduck_rl `b02fdea`, `velstand.onnx` from the
-policy set at `665ae4e`): with trunk truth standing in for the robot's
-IMU fusion, the Microduck stands still and, commanded 0.3 m/s, walks at
-about 0.1 m/s without falling (0.69 m in 7 s); at 0.15 m/s it keeps
-standing. With `control_state_source: "sensors"` gravity comes from the
-accelerometer direction, which includes the trunk's accelerations, and it
-falls after about 2.7 s. Pollen trains with BAM servo models (back-EMF,
-battery-voltage limits, fitted friction); these MuJoCo position actuators
-have a fixed torque cap at every speed, the likely reason for the weak
-walking. A Python XL330 model is a possible next step.
+It gets 61 numbers (turn rate, direction of gravity, joint angles and speeds, its last action, and the walking command)
+and gives the new joint angles. The policy file must list the same joints in the same order as the robot.
+
+Options: `policy_path`, `action_scale`, and `twist` with `twist_after_s` for a constant walking command without a
+keyboard.
+
+**Result** (2026-10-25, `velstand.onnx`): it stands, and walks without falling, but slowly: 0.1 m/s when told 0.3 m/s,
+and not at all when told 0.15 m/s. The likely reason is the simple motor model; Pollen trained with a more exact one.
+With `control_state_source: "sensors"` it falls after 2.7 s.
 
 ## Outputs
 
@@ -127,9 +102,39 @@ walking. A Python XL330 model is a possible next step.
 | `scene.xml` | `--generate-only`: the edited model, loadable on its own |
 | `biped.rrd` | `--keyboard` or `--rerun`: Rerun recording |
 
-The `joint_encoders` bus stream comes only from MuJoCo runs; the synthetic
-estimator scenarios have no joints. Tests: `tests/unit/*/test_*biped*`,
-`test_mujoco_*`, and the opt-in `tests/integration/test_microduck.py`
-(`ROBOTLAB_MICRODUCK_MODEL=<microduck_rl>/src/mjlab_microduck/robot/microduck/scene.xml`;
-the walking test also `ROBOTLAB_MICRODUCK_POLICY=<path>/velstand.onnx`);
-`ROBOTLAB_TEST_GUI=1` runs the paced keyboard test.
+## Tests
+
+The unit tests use the built-in robot. The Microduck tests (`tests/integration/test_microduck.py`) need its model, and
+for walking also the policy:
+
+```bash
+export ROBOTLAB_MICRODUCK_MODEL=../microduck_rl/src/mjlab_microduck/robot/microduck/scene.xml
+export ROBOTLAB_MICRODUCK_POLICY=../microduck-policies/velstand.onnx
+```
+
+## Training your own policy (optional)
+
+RobotLab only runs policies; training happens in Pollen Robotics'
+[microduck_rl](https://github.com/pollen-robotics/microduck_rl), cloned
+beside this repository. It needs a CUDA GPU (or `--hf-jobs` on Hugging
+Face) and [uv](https://docs.astral.sh/uv/):
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh  # uv in ~/.local/bin
+git clone https://github.com/pollen-robotics/microduck_rl ../microduck_rl
+cd ../microduck_rl && UV_HTTP_TIMEOUT=600 ~/.local/bin/uv sync
+```
+
+This downloads about 7 GB and needs 7.8 GB in `../microduck_rl/.venv`. To remove it all, delete that folder and run
+`~/.local/bin/uv cache clean`.
+
+**On a small graphics card,** train fewer robots at once (`--env.scene.num-envs`). Measured on an RTX 3050 Ti Laptop with
+4 GB, on 2026-10-25:
+
+| Robots at once | Memory | Time per training step |
+| --- | --- | --- |
+| 4096 (Pollen's setting) | too much | – |
+| 2048 | 2.5 GB | 3.1 s |
+| 1024 | 1.3 GB | 1.9 s |
+
+Add `--agent.logger tensorboard`; otherwise it asks for a Weights & Biases account.
