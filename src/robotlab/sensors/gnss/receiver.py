@@ -5,7 +5,7 @@
   ``correlated_std_mps``, correlation ``correlation_time_s``) + white
   (``white_horizontal_std_mps``, ``white_vertical_std_mps``).
 - ``RtkErrorModel`` (``sensors.gps.rtk``): carrier-phase RTK replacing the
-  standard position error model. "rtk_float" with Gauss–Markov error of σ
+  position error, also Gazebo's own noise. "rtk_float" with Gauss–Markov error of σ
   ``float_std_m`` (τ 10 s) until ``convergence_s`` after the first fix, then
   "rtk_fixed" with white error ``fixed_std_m`` (horizontal) and
   ``fixed_vertical_std_m``. While GPS multipath is active the solution falls

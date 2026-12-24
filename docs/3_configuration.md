@@ -606,7 +606,10 @@ the sensor bus carries the ENU velocity and a `GpsStatus`.
     correlated), so a filter that trusts them can be tested for consistency.
   - **Logging:** Rerun logs `gps/status`.
 - **RTK** (`rtk`, exclusive with `error_model`): replaces the position
-  error.
+  error, including `horizontal_position_m` and `vertical_position_m`.
+  *Migration (2026-12-24):* before, those two were added on top, so a
+  receiver could claim 1.5 cm while its fixes were off by 0.5 m. A world
+  saved earlier still has that noise; save it again.
   - **Float:** Gauss–Markov error of `float_std_m` (τ 10 s) until
     `convergence_s` after the first fix.
   - **Fixed:** then white error of `fixed_std_m` horizontally and

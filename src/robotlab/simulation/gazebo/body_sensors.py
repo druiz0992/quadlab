@@ -86,7 +86,12 @@ def add_imu(base: ET.Element, settings: dict[str, Any]) -> None:
 
 
 def add_gps(base: ET.Element, settings: dict[str, Any]) -> None:
-    """GPS position (noise in m) and velocity (noise in m/s)."""
+    """GPS position (noise in m) and velocity (noise in m/s).
+
+    RTK replaces the position error, so Gazebo adds none then. Otherwise the
+    receiver would report centimetres on fixes that are off by more.
+    """
+    rtk = settings["rtk"]["enabled"]
     gps = element(base, "sensor", name="gps", type="navsat")
     fill(gps, dict(always_on="true", update_rate=settings["rate_hz"]))
     gps_settings = element(gps, "navsat")
@@ -97,6 +102,8 @@ def add_gps(base: ET.Element, settings: dict[str, Any]) -> None:
         component = element(gps_settings, section)
         for axis, field in zip(("horizontal", "vertical"), fields):
             error = settings[field]
+            if rtk and section == "position_sensing":
+                error = dict(bias=0.0, noise_stddev=0.0)
             # gz-sensors8 applies horizontal position noise directly to degrees,
             # despite SDF documenting metres. Convert to angular units. A shared
             # lat/lon model makes longitude metre errors scale by cos(latitude).

@@ -342,6 +342,21 @@ def test_omitted_mount_preserves_existing_camera_and_lidar_offsets():
     assert mount_pose(config.data["sensors"]["lidar"]) == [0, 0, 0.2, 0, 0, 0]
 
 
+def test_rtk_replaces_the_gps_position_noise_of_gazebo(tmp_path):
+    def noise(*extra):
+        config = load_drone_config(["configs/sensors/noisy.json", *extra])
+        path = build_world({"obstacles": []}, tmp_path / "gps.sdf", config=config)
+        sensing = ET.parse(path).find(".//navsat/position_sensing")
+        return {
+            float(sensing.findtext(f"{axis}/noise/{key}", "0"))
+            for axis in ("horizontal", "vertical")
+            for key in ("mean", "stddev")
+        }
+
+    assert max(noise()) == 0.8
+    assert noise("configs/sensors/gps_rtk_dual_antenna.json") == {0.0}
+
+
 def test_gazebo_horizontal_gps_noise_metres_converted_to_native_degrees(tmp_path):
     config = load_drone_config(
         config_file(
