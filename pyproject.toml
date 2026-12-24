@@ -28,6 +28,7 @@ robotlab-imucal = "robotlab.cli.imucal:main"
 robotlab-replay = "robotlab.cli.replay:main"
 robotlab-eval-estimators = "robotlab.cli.eval_estimators:main"
 robotlab-check-model = "robotlab.cli.check_model:main"
+robotlab-plot = "robotlab.cli.plot:main"
 robotlab-build-plugins = "robotlab.cli.build_plugins:main"
 
 [tool.setuptools.packages.find]

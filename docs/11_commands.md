@@ -308,6 +308,13 @@ robotlab --headless --control-mode rotor-thrust \
 robotlab-check-model outputs/model-flight
 ```
 
+Compare up to three finished flights in one picture:
+
+```bash
+robotlab-plot outputs/builtin outputs/my-controller --output outputs/compare.png
+robotlab-plot outputs/builtin outputs/my-controller --from 5 --to 10   # zoom in
+```
+
 Fly many variations and compare them. `--save-baseline` stores the averages, and `--check` compares with them later.
 
 ```bash

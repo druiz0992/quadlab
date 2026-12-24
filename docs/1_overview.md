@@ -72,7 +72,7 @@ src/robotlab/
 │                           #   (batch.py), `robotlab-replay` (replay.py), `robotlab-magcal`
 │                           #   (magcal.py), `robotlab-imucal` (imucal.py),
 │                           #   `robotlab-eval-estimators` (eval_estimators.py),
-│                           #   `robotlab-check-model` (check_model.py); shared exit
+│                           #   `robotlab-check-model` (check_model.py), `robotlab-plot` (plot.py); shared exit
 │                           #   statuses and SIGTERM handling (common.py)
 ├── core/                   # Small shared types: frames, gravity, vehicle properties,
 │                           #   measurement samples and every bus payload type
@@ -207,6 +207,7 @@ src/robotlab/
     ├── estimate_view.py    #   estimator output next to the truth
     ├── path_view.py        #   the line a vehicle leaves behind
     ├── null_recorder.py    # Records nothing (--no-recording)
+    ├── flight_plots.py     # One picture that compares runs (robotlab-plot)
     ├── wheeled_rerun.py    # Wheeled-robot Rerun layout (wheels, surfaces, plots)
     ├── biped_rerun.py      # Biped Rerun view (MuJoCo geoms, trunk/command plots)
     ├── driving_keyboard.py # Tk driving window

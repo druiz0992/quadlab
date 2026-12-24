@@ -58,7 +58,8 @@ robotlab --headless --rerun --control-mode rotor-thrust \
   --drone configs/control/lockstep.json --duration 45 --output outputs/my-controller
 ```
 
-`metrics.json` shows how closely the drone followed the path. To compare with
+`metrics.json` shows how closely the drone followed the path, and
+[`robotlab-plot`](7_experiments.md#comparing-flights-in-a-picture) shows *when* it did not. To compare with
 the built-in controller on several drones, see
 `configs/experiments/controllers_square.json`.
 

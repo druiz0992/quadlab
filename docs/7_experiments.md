@@ -424,6 +424,35 @@ that estimate, the drone was 2.1 m off and touched the ground.
 
 The code is in `evaluation/`. In Rerun the errors are under `evaluation/`.
 
+## Comparing flights in a picture
+
+A score says *who* is better. A graph shows *when*: does it overshoot, react late, or
+shake? `robotlab-plot` draws up to three finished flights on top of each other:
+
+```bash
+robotlab-plot outputs/builtin outputs/my-controller --output outputs/compare.png
+```
+
+| Graph | Look for |
+| --- | --- |
+| Path from above | Cut corners. The dashed line is the wanted path |
+| Position error | Peaks after a turn: overshoot, or reacting late |
+| Tilt | Fast up and down: the controller shakes |
+| Strongest rotor | How close the motors come to their limit (the grey line) |
+| Estimate error | How wrong the estimator was, if there was one |
+
+It also prints the typical (root mean square) and the largest value of each.
+
+- `--from 5 --to 10` shows only that part of the flight (simulation time, in seconds).
+  Use it when the start of a flight makes the rest look flat.
+- The file ending chooses the format: `.png`, `.svg`, or `.pdf`. An existing picture is
+  overwritten; without `--output` it is `outputs/plot.png`.
+- A graph without data is left out. Cars, for example, show the path and the tilt.
+- Fly the same mission in [lockstep](2_simulation.md#lockstep-simulation), or you compare
+  luck.
+- For one flight in detail use Rerun. For more than three, use
+  [batch experiments](#batch-experiments-and-baselines).
+
 ## Run health verdict (`health`)
 
 Did the robot crash, flip, or get lost? Every run ends with a verdict: `ok`, `warning`, or
