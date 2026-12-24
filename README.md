@@ -287,6 +287,7 @@ window instead ([keys](docs/8_ground_vehicles.md#keyboard)).
 | `--target X Y Z` | `3 0 2` | Waypoint in metres (velocity mode only) |
 | `--headless` | off | Gazebo server only, no Gazebo GUI |
 | `--rerun` | off | Open live Rerun even with `--headless` (automatic with `--keyboard`) |
+| `--no-recording` | off | Do not write `flight.rrd` (needs `--headless`, without `--rerun` or `--keyboard`): faster, same results |
 | `--render-sensors` | off | Enable camera and GPU lidar (needs working graphics/EGL) |
 | `--generate-only` | off | Write `world.sdf` and `drone-resolved.json`, then exit |
 | `--edit` | off | Open the world paused in Gazebo for editing, no mission |

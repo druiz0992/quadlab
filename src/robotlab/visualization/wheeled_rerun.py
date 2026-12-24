@@ -78,7 +78,7 @@ class WheeledRerunRecorder(GazeboRerunRecorder):
         self._odometry = 0
         self._opponent_ticks: dict[str, int] = {}
         self._trailer_logged = False
-        rr = self.rr
+        rr = self.stream.rr
         rr.log(
             f"world/{self.vehicle}/body",
             rr.Boxes3D(
@@ -91,7 +91,7 @@ class WheeledRerunRecorder(GazeboRerunRecorder):
         self._log_surfaces(scene)
 
     def _log_surfaces(self, scene: Mapping[str, Any]) -> None:
-        rr = self.rr
+        rr = self.stream.rr
         _, zones = surfaces_from_scene(scene)
         for index, zone in enumerate(zones):
             color = _rgba(SURFACE_COLORS.get(zone.surface.name, ".55 .55 .5 1"))
@@ -135,40 +135,42 @@ class WheeledRerunRecorder(GazeboRerunRecorder):
         self._ticks += 1
         if self._ticks % self.decimation:
             return
-        self._set_time(sim_time_s)
+        self.stream.set_time(sim_time_s)
         self._log_wheel_geometry(telemetry)
         for index, name in enumerate(self.wheeled.wheel_names):
             path = f"wheels/{name}"
-            self._scalar(
+            self.stream.scalar(
                 f"{path}/speed_rad_s", float(telemetry.wheel_speed_rad_s[index])
             )
-            self._scalar(f"{path}/slip_ratio", float(telemetry.slip_ratio[index]))
-            self._scalar(
+            self.stream.scalar(f"{path}/slip_ratio", float(telemetry.slip_ratio[index]))
+            self.stream.scalar(
                 f"{path}/slip_angle_deg",
                 float(np.degrees(telemetry.slip_angle_rad[index])),
             )
-            self._scalar(f"{path}/normal_load_n", float(telemetry.normal_load_n[index]))
-            self._scalar(
+            self.stream.scalar(
+                f"{path}/normal_load_n", float(telemetry.normal_load_n[index])
+            )
+            self.stream.scalar(
                 f"{path}/longitudinal_n", float(telemetry.longitudinal_n[index])
             )
-            self._scalar(f"{path}/lateral_n", float(telemetry.lateral_n[index]))
-            self._scalar(
+            self.stream.scalar(f"{path}/lateral_n", float(telemetry.lateral_n[index]))
+            self.stream.scalar(
                 f"commands/drive_torque_nm/{name}",
                 float(telemetry.drive_torque_nm[index]),
             )
-            self._scalar(
+            self.stream.scalar(
                 f"commands/steer_deg/{name}",
                 float(np.degrees(telemetry.steer_rad[index])),
             )
         if receipt is not None:
             for index, name in enumerate(self.wheeled.wheel_names):
-                self._scalar(
+                self.stream.scalar(
                     f"commands/brake_nm/{name}", receipt.accepted.brake_torque_nm[index]
                 )
 
     def _log_wheel_geometry(self, telemetry: Any) -> None:
         """Cylinders at the live hub (body axes) turned by the steering angle."""
-        rr = self.rr
+        rr = self.stream.rr
         p = self.wheeled
         hubs = p.hub_positions_m()
         hubs[:, 2] += np.clip(telemetry.compression_m, 0.0, p.suspension.travel_m)
@@ -199,11 +201,11 @@ class WheeledRerunRecorder(GazeboRerunRecorder):
     ) -> None:
         if self._ticks % self.decimation:
             return
-        self._set_time(sim_time_s)
-        self._scalar("vehicle/speed_mps", forward_mps)
-        self._scalar("vehicle/speed_kmh", forward_mps * 3.6)
-        self._scalar("vehicle/yaw_rate_deg_s", float(np.degrees(yaw_rate_rad_s)))
-        self._scalar("vehicle/lateral_accel_mps2", lateral_mps2)
+        self.stream.set_time(sim_time_s)
+        self.stream.scalar("vehicle/speed_mps", forward_mps)
+        self.stream.scalar("vehicle/speed_kmh", forward_mps * 3.6)
+        self.stream.scalar("vehicle/yaw_rate_deg_s", float(np.degrees(yaw_rate_rad_s)))
+        self.stream.scalar("vehicle/lateral_accel_mps2", lateral_mps2)
 
     def log_opponent(self, state: Any) -> None:
         """Opponent body at its pose (every ``decimation`` periods per car)."""
@@ -211,8 +213,8 @@ class WheeledRerunRecorder(GazeboRerunRecorder):
         self._opponent_ticks[state.name] = count
         if count % self.decimation != 1 and self.decimation > 1:
             return
-        rr = self.rr
-        self._set_time(state.sim_time_ns * 1e-9)
+        rr = self.stream.rr
+        self.stream.set_time(state.sim_time_ns * 1e-9)
         path = f"world/opponents/{state.name}"
         if count == 1:
             rr.log(
@@ -236,8 +238,8 @@ class WheeledRerunRecorder(GazeboRerunRecorder):
         """Trailer body at its computed pose and the hitch angle (decimated)."""
         if self._ticks % self.decimation:
             return
-        rr = self.rr
-        self._set_time(sim_time_s)
+        rr = self.stream.rr
+        self.stream.set_time(sim_time_s)
         state = trailer.state
         if not self._trailer_logged:
             self._trailer_logged = True
@@ -255,34 +257,34 @@ class WheeledRerunRecorder(GazeboRerunRecorder):
                 translation=state.position_m, quaternion=state.quaternion_xyzw
             ),
         )
-        self._scalar("vehicle/trailer_yaw_deg", float(np.degrees(trailer.yaw)))
+        self.stream.scalar("vehicle/trailer_yaw_deg", float(np.degrees(trailer.yaw)))
 
     def log_implement(self, sim_time_s: float, telemetry: Any) -> None:
         """Implement lift, depth, and draft (at the wheel-log rate)."""
-        self._set_time(sim_time_s)
-        self._scalar("implement/lift_m", telemetry.lift_m)
-        self._scalar("implement/depth_m", telemetry.depth_m)
-        self._scalar("implement/draft_n", telemetry.draft_n)
-        self._scalar("implement/lowered", float(telemetry.lowered))
+        self.stream.set_time(sim_time_s)
+        self.stream.scalar("implement/lift_m", telemetry.lift_m)
+        self.stream.scalar("implement/depth_m", telemetry.depth_m)
+        self.stream.scalar("implement/draft_n", telemetry.draft_n)
+        self.stream.scalar("implement/lowered", float(telemetry.lowered))
 
     def log_track(self, sim_time_s: float, laps: Any) -> None:
         """Lap progress (m) and completed laps on the scene track."""
-        self._set_time(sim_time_s)
-        self._scalar("vehicle/track_progress_m", laps.progress_m)
-        self._scalar("vehicle/laps_completed", float(len(laps.lap_times_s)))
+        self.stream.set_time(sim_time_s)
+        self.stream.scalar("vehicle/track_progress_m", laps.progress_m)
+        self.stream.scalar("vehicle/laps_completed", float(len(laps.lap_times_s)))
 
     def log_driver(self, sim_time_s: float, command: Any) -> None:
         """Driver input (throttle, brake, steer) at the control rate."""
-        self._set_time(sim_time_s)
-        self._scalar("driver/throttle", command.throttle)
-        self._scalar("driver/brake", command.brake)
-        self._scalar("driver/steer", command.steer)
+        self.stream.set_time(sim_time_s)
+        self.stream.scalar("driver/throttle", command.throttle)
+        self.stream.scalar("driver/brake", command.brake)
+        self.stream.scalar("driver/steer", command.steer)
 
     def log_receipt(self, receipt: WheelCommandReceipt) -> None:
         """Mark commands the actuators limited (count of limited wheels)."""
-        self._set_time(receipt.sim_time_ns * 1e-9)
+        self.stream.set_time(receipt.sim_time_ns * 1e-9)
         for channel, wheels in receipt.limited.items():
-            self._scalar(f"commands/limited/{channel}", float(len(wheels)))
+            self.stream.scalar(f"commands/limited/{channel}", float(len(wheels)))
 
 
 def _quat_z(angle_rad: float) -> list[float]:

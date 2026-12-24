@@ -654,6 +654,7 @@ An experiment file (`experiments/harness/batch.py` documents every key) names:
   see [8 Ground vehicles](8_ground_vehicles.md#routes-randomization-and-batch-runs)),
 - `seeds`, and `parameters` (dotted config keys with lists of values),
 - fixed `set` overrides,
+- `"recording": false` to skip each run's `flight.rrd` (faster, same metrics),
 - the `metrics` to collect (dotted paths into `metrics.json`, or
   `summary.<path>`; default: tracking RMSE and maximum, mean
   thrust-to-weight, estimation position and attitude RMSE, NEES,

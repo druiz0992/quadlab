@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 
 from robotlab.simulation.gazebo.textures import write_box_obj, write_png
-from robotlab.visualization.gazebo_rerun import GazeboRerunRecorder
+from robotlab.visualization.rerun_stream import RerunStream
+from robotlab.visualization.scene_view import SceneView
 from robotlab.visualization.obj_mesh import read_obj, textured_faces
 
 TILE = np.random.default_rng(1).integers(0, 256, (8, 8, 3), dtype=np.uint8)
@@ -85,19 +86,18 @@ class LoggingRerun:
         self.logged.append((path, entity))
 
 
-def test_recorder_logs_textured_faces_and_plain_terrain(tmp_path):
-    recorder = GazeboRerunRecorder.__new__(GazeboRerunRecorder)
-    recorder.rr = LoggingRerun()
-    recorder._log_obj_mesh(
-        "world/obstacles/wall/mesh0", textured_box(tmp_path).as_uri()
-    )
-    logged = recorder.rr.logged
+def test_scene_draws_textured_faces_and_plain_terrain(tmp_path):
+    rerun = LoggingRerun()
+    scene = SceneView.__new__(SceneView)
+    scene._stream = RerunStream(rerun)
+    scene.draw_mesh("world/obstacles/wall/mesh0", textured_box(tmp_path).as_uri())
+    logged = rerun.logged
     assert [path for path, _ in logged] == [
         f"world/obstacles/wall/mesh0/face{i}" for i in range(6)
     ]
     assert all(entity["albedo_texture"].dtype == np.uint8 for _, entity in logged)
     (tmp_path / "terrain.obj").write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
-    recorder.rr.logged.clear()
-    recorder._log_obj_mesh("world/terrain", (tmp_path / "terrain.obj").as_uri())
-    [(path, entity)] = recorder.rr.logged
+    rerun.logged.clear()
+    scene.draw_mesh("world/terrain", (tmp_path / "terrain.obj").as_uri())
+    [(path, entity)] = rerun.logged
     assert path == "world/terrain" and "vertex_colors" in entity

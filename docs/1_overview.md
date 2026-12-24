@@ -156,7 +156,14 @@ src/robotlab/
 │   ├── synthetic_sensors.py  # Truth → bus payloads for every sensor stream
 │   └── trajectories.py     # Truth trajectories (hover, straight, circle)
 └── visualization/
-    ├── gazebo_rerun.py     # Gazebo-message-to-Rerun recording adapter
+    ├── gazebo_rerun.py     # The Rerun recorder missions talk to; passes work to the views:
+    ├── rerun_stream.py     #   file, live viewer, time, and graph samples
+    ├── rerun_layout.py     #   arrangement of the window
+    ├── scene_view.py       #   vehicle, sensor mounts, obstacles
+    ├── message_view.py     #   Gazebo messages: motion and sensors
+    ├── estimate_view.py    #   estimator output next to the truth
+    ├── path_view.py        #   the line a vehicle leaves behind
+    ├── null_recorder.py    # Records nothing (--no-recording)
     ├── wheeled_rerun.py    # Wheeled-robot Rerun layout (wheels, surfaces, plots)
     ├── biped_rerun.py      # Biped Rerun view (MuJoCo geoms, trunk/command plots)
     ├── driving_keyboard.py # Tk driving window

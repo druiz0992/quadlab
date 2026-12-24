@@ -145,7 +145,12 @@ class Scoring:
 def build_recorder(
     args: "GazeboConfig", config: DroneConfig, world: Path, output: Path
 ) -> Any:
-    """The Rerun recorder; opens the viewer unless the run is headless."""
+    """The Rerun recorder; opens the viewer unless the run is headless.
+    With ``--no-recording``, a stand-in that does nothing."""
+    if not args.recording:
+        from ...visualization.null_recorder import NullRecorder
+
+        return NullRecorder()
     from ...visualization.gazebo_rerun import GazeboRerunRecorder
 
     settings = config.data
@@ -156,7 +161,6 @@ def build_recorder(
         output,
         None if rotor_mode else args.target,
         recorder_headless(args),
-        properties=config.properties,
         body_size=settings["vehicle"]["body_size_m"],
         optical_flow_mount=flow["mount"] if flow["enabled"] else None,
     )

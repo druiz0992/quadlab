@@ -313,9 +313,8 @@ body +X, an **EKF vs truth** tab, and a **Rotor thrust targets (N)** tab in
 thrust modes. Displayed paths keep at most 2,000 vertices; files keep every
 sample. The ground is drawn as the 3D view's 1 m line grid rather than a
 logged 100 m box, so the initial camera frames the drone and nearby
-obstacles instead of the whole ground. Scalar time series are buffered and sent in batches covering 0.1 s
-of simulation time (every sample and timestamp is kept), so a live viewer
-shows them up to that much later than 3D poses. Rerun loads box visuals from the world at startup and tracks the
+obstacles instead of the whole ground.
+Rerun loads box visuals from the world at startup and tracks the
 poses of non-static models (RobotLab subscribes to Gazebo's
 `dynamic_pose/info`, 6 entries per message on the training world instead
 of 26, so static models moved in the Gazebo GUI during flight are not
@@ -323,6 +322,18 @@ followed); objects added or removed during flight, meshes, non-box shapes,
 and link-level rotations are not fully synchronized. Gazebo stays authoritative
 for geometry, rendering, and contacts. Close the Rerun viewer yourself.
 Replay with `rerun <output>/flight.rrd` using the `rerun` from the same venv.
+
+Graph samples are sent together: every 0.1 s of simulation time with
+a live viewer, every 1 s without one. Graphs therefore appear a moment later
+than 3D poses, but keep every sample. Two 3D things are redrawn less often to
+save time: paths every 0.2 s, and the estimate's body at most 50 times per
+second.
+
+`--no-recording` (with `--headless`) skips `flight.rrd`. Everything else is
+written as usual, except `camera-first.png`.
+
+Example: in a 40 s flight with the EKF, recording takes about 2 s and the file
+is 8 MB (before 2026-12-24: 7 s and 30 MB).
 
 **Sensor indicators.** Each enabled sensor has a coloured marker (no text label) at
 its mount on the drone; directional sensors (camera, rangefinder, optical

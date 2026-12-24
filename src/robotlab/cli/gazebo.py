@@ -72,6 +72,13 @@ def main():
         action="store_true",
         help="Open a paused Gazebo world for editing, without a flight mission",
     )
+    parser.add_argument(
+        "--no-recording",
+        dest="recording",
+        action="store_false",
+        help="Do not write flight.rrd (needs --headless); faster, all other "
+        "results stay the same",
+    )
     args = parser.parse_args()
     if args.duration is None:
         args.duration = 3600.0 if args.keyboard else 20.0

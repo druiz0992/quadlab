@@ -36,6 +36,8 @@ class GazeboConfig:
     # multirotor). See simulation/wheeled/config.py; ``biped`` runs in
     # MuJoCo instead (experiments/biped/biped_run.py).
     robot: str | None = None
+    # Write the Rerun file ``flight.rrd`` (``--no-recording`` turns it off).
+    recording: bool = True
 
 
 def run(args: GazeboConfig, command_source=None):
@@ -46,6 +48,11 @@ def run(args: GazeboConfig, command_source=None):
         raise ValueError("Choose keyboard or a programmatic command source")
     if command_source is not None and args.control_mode != "rotor-thrust":
         raise ValueError("A command source requires rotor-thrust mode")
+    if not args.recording and (not args.headless or args.rerun or args.keyboard):
+        raise ValueError(
+            "--no-recording needs --headless, without --rerun or --keyboard "
+            "(those show the recording)"
+        )
     windows = []
 
     def open_keyboard():

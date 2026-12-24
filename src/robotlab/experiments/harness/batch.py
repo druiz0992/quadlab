@@ -21,6 +21,8 @@ mission and how to vary it:
 
 ``robot`` (optional: ``rover``, ``car``, ``tractor``) runs a wheeled robot
 instead of the multirotor; ``control_mode`` then does not apply.
+``"recording": false`` skips each run's Rerun file (``flight.rrd``): faster,
+and the metrics stay the same.
 
 Runs are the Cartesian product of ``parameters`` values times ``seeds``.
 Each run gets an override layer (``set``, then that run's parameter values,
@@ -303,6 +305,8 @@ def run_command(
     command += ["--duration", str(experiment.get("duration_s", 20.0))]
     if experiment.get("render_sensors"):
         command.append("--render-sensors")
+    if not experiment.get("recording", True):
+        command.append("--no-recording")
     command += ["--output", str(run_dir)]
     return command
 
@@ -416,6 +420,7 @@ def load_experiment(path: str | Path) -> dict[str, Any]:
         "control_mode",
         "duration_s",
         "render_sensors",
+        "recording",
         "seeds",
         "parameters",
         "set",

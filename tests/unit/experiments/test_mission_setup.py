@@ -20,7 +20,7 @@ from robotlab.experiments.multirotor.mission_run import (
     check_sensor_data,
     check_velocity_mode,
 )
-from robotlab.experiments.run import GazeboConfig
+from robotlab.experiments.run import GazeboConfig, run
 from robotlab.experiments.wheeled.opponent_parts import opponent_period_ns
 from robotlab.simulation.gazebo.config import load_drone_config
 
@@ -130,3 +130,9 @@ def test_opponent_messages_follow_their_mode():
     assert opponent_period_ns(settings) == 2e6
     opponents["mode"] = "kinematic"
     assert opponent_period_ns(settings) == 2e7
+
+
+@pytest.mark.parametrize("shown", [dict(), dict(headless=True, rerun=True)])
+def test_a_shown_recording_cannot_be_turned_off(shown):
+    with pytest.raises(ValueError, match="--no-recording needs --headless"):
+        run(GazeboConfig(recording=False, **shown))

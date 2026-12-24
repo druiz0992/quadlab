@@ -198,3 +198,10 @@ def test_wheeled_experiments_pass_the_robot_and_its_seeds(tmp_path):
         path.write_text(json.dumps(bad))
         with pytest.raises(ValueError, match=message):
             load_experiment(path)
+
+
+def test_batch_can_skip_the_rerun_recording(tmp_path):
+    layer = tmp_path / "o.json"
+    assert "--no-recording" not in run_command(EXPERIMENT, layer, tmp_path)
+    command = run_command({**EXPERIMENT, "recording": False}, layer, tmp_path)
+    assert "--no-recording" in command

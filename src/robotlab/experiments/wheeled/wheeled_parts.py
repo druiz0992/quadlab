@@ -121,7 +121,12 @@ class VehicleModels:
 def build_recorder(
     args: Any, vehicle: WheeledProperties, prepared: PreparedWorld
 ) -> Any:
-    """The Rerun recorder; opens the viewer unless the run is headless."""
+    """The Rerun recorder; opens the viewer unless the run is headless.
+    With ``--no-recording``, a stand-in that does nothing."""
+    if not args.recording:
+        from ...visualization.null_recorder import NullRecorder
+
+        return NullRecorder()
     from ...visualization.wheeled_rerun import WheeledRerunRecorder
 
     return WheeledRerunRecorder(
