@@ -68,6 +68,7 @@ def offline_cruise(layer_path: Path, periods: int) -> np.ndarray:
     integrator (the configured odometry period and physics steps)."""
     config = load_drone_config(layer_path, robot="car")
     vehicle, settings = config.wheeled, config.data
+    assert vehicle is not None
     period_s = 1 / settings["control"]["odometry_rate_hz"]
     step_s = settings["simulation"]["step_s"]
     control_every = round(

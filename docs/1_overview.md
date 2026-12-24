@@ -109,7 +109,7 @@ src/robotlab/
 │                           #   ground ray casts and surfaces, actuators, the vehicle model,
 │                           #   spawn poses, reference rigid-body integrator
 │   └── gazebo/
-│       ├── config.py       # Drone JSON loading, defaults, validation
+│       ├── config/         # Drone JSON settings: defaults, file merging, checks
 │       ├── properties.py   # Resolved vehicle properties
 │       ├── world.py        # Scene loading and world composition
 │       ├── vehicle.py      # Drone, motor, controller, and sensor SDF

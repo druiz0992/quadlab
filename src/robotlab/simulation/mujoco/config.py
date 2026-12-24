@@ -1,8 +1,8 @@
 """Strict, layered JSON settings for MuJoCo biped runs.
 
 Layers merge exactly like drone configs (``extends`` parents first, objects
-key by key, unknown keys rejected; see simulation/gazebo/config.py, whose
-generic helpers are reused here). The schema is the biped's own: the
+key by key, unknown keys rejected; see simulation/gazebo/config/layers.py, which
+is reused here). The schema is the biped's own: the
 multirotor sections do not apply to a body that MuJoCo simulates. Every
 value must have its default's type (booleans, strings, finite numbers,
 lists of finite numbers of the same length); ranges are checked per key.
@@ -19,7 +19,6 @@ this repository (the Microduck meshes are CC BY-NC-SA; see
 docs/9_bipeds.md).
 """
 
-from collections.abc import Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
@@ -28,10 +27,11 @@ from pathlib import Path
 from typing import Any
 
 from ..gazebo.config import (
+    ConfigPaths,
     DEFAULTS as DRONE_DEFAULTS,
-    _expand_layers,
     merge,
     number,
+    read_layers,
     stream_timing,
 )
 from ..wheeled.config import MUJOCO_KINDS
@@ -111,8 +111,6 @@ BIPED_DEFAULTS: dict[str, Any] = {
     },
 }
 
-ConfigPaths = str | Path | Sequence[str | Path] | None
-
 
 @dataclass(frozen=True)
 class BipedConfig:
@@ -146,7 +144,7 @@ def load_biped_config(paths: ConfigPaths = None) -> BipedConfig:
     whole number of physics steps, a non-biped ``robot.kind``, or a
     missing model file.
     """
-    layers = [layer for path in _as_paths(paths) for layer in _expand_layers(path)]
+    layers = read_layers(paths)
     data = deepcopy(BIPED_DEFAULTS)
     for source, layer in layers:
         data = merge(data, layer, f"{source}: config")
@@ -270,12 +268,3 @@ def resolve_model_path(spec: str) -> Path:
             "repository or point biped.model_path at its scene.xml."
         )
     return path
-
-
-def _as_paths(paths: ConfigPaths) -> list[Path]:
-    """Accept no file, one path, or an ordered sequence of paths."""
-    if not paths:
-        return []
-    if isinstance(paths, (str, Path)):
-        return [Path(paths)]
-    return [Path(path) for path in paths]

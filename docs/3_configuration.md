@@ -92,9 +92,9 @@ put combinations in `scenarios/`.
 
 ## Loading rules
 
-`simulation/gazebo/config.py` loads versioned JSON (`schema_version: 1`),
-merges the layers over built-in defaults, and validates the result. No file
-is required. Unknown keys (reported with the file that supplied them),
+The package `simulation/gazebo/config/` loads versioned JSON
+(`schema_version: 1`), merges the layers over built-in defaults, and
+validates the result. No file is required. Unknown keys (reported with the file that supplied them),
 unsupported versions, non-finite numbers, wrong types, and invalid
 physical/timing combinations fail before Gazebo starts. JSON has no
 comments.
@@ -105,6 +105,21 @@ including `--generate-only`, save `drone-resolved.json` with every value,
 derived total mass, weight, effective rotor thrust limit, and a SHA-256 hash
 also recorded in the summary. A configuration cannot be applied to a saved
 `--world`; regenerate from a scene instead.
+
+### Where to change the code
+
+| To | Edit in `simulation/gazebo/config/` |
+| --- | --- |
+| Add a setting or change its default | `defaults.py` |
+| Allow zero or a negative number | the key lists in `schema.py` |
+| Check a new kind of list | `entries.py`, plus one line in `LIST_VALIDATORS` (`schema.py`) |
+| Limit a value, or compare two settings | `sensor_checks.py`, `run_checks.py`, or `vehicle_checks.py`, plus one line in `CHECKS` (`run_checks.py`) |
+| Change how files are merged | `layers.py` |
+
+For example, to add a sensor setting `warmup_s` where 0 means "off": add
+`"warmup_s": 0.0` to the sensor in `defaults.py`, and add `"warmup_s"` to
+`NONNEGATIVE_SCALAR_KEYS` in `schema.py`. Without the second step, 0 is
+rejected, because numbers must be positive by default.
 
 ```json
 {
