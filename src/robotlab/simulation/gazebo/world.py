@@ -31,7 +31,14 @@ from .textures import (
 )
 from ..moving_obstacles import validate_moving_obstacle
 from ..terrain import Terrain, validate_terrain
-from .plugins import LOCKSTEP_FILENAME, LOCKSTEP_NAME, lockstep_barrier
+from .plugins import (
+    BODY_WRENCH_FILENAME,
+    BODY_WRENCH_NAME,
+    LOCKSTEP_FILENAME,
+    LOCKSTEP_NAME,
+    body_wrench_plugin_available,
+    lockstep_barrier,
+)
 from .payload_model import add_payload
 from .race_models import GATE_PREFIX, add_gates, add_race_opponents
 from .vehicle import build_drone, spawn_position
@@ -541,8 +548,13 @@ def _add_systems(world: ET.Element, config: DroneConfig) -> None:
         _add_wind(world, settings["wind"])
     drag = settings["aerodynamics"]["body_drag"]["enabled"]
     if drag or settings["fixed_wing"]["enabled"]:
-        # Python applies quadratic body drag as a persistent link wrench.
-        plugin(world, "apply-link-wrench", "ApplyLinkWrench")
+        # Python computes these forces; Gazebo holds the newest (body_drag.py).
+        if body_wrench_plugin_available():
+            element(
+                world, "plugin", filename=BODY_WRENCH_FILENAME, name=BODY_WRENCH_NAME
+            )
+        else:
+            plugin(world, "apply-link-wrench", "ApplyLinkWrench")
     # Gazebo computes the magnetic field from spherical_coordinates (an
     # internal declination/inclination/strength table), ignoring any world
     # <magnetic_field>. Its defaults publish gauss in a north-east-down frame;

@@ -158,8 +158,8 @@ a new numbered file if a topic truly needs one. Keep links relative and valid.
 - Rerun, MuJoCo, ONNX Runtime, and CasADi are pinned in `pyproject.toml`; change pins
   deliberately. Never copy external robot models with restrictive licences
   (e.g. the Microduck's CC BY-NC-SA meshes) into the repository.
-- `gazebo_plugins/` holds C++ gz-sim system plugins (currently the lockstep
-  barrier), built with `robotlab-build-plugins` into `build/` (never
+- `gazebo_plugins/` holds C++ gz-sim system plugins (the lockstep
+  barrier, and the held body force), built with `robotlab-build-plugins` into `build/` (never
   committed). Python must keep working without them (fallback and a clear
   error when one is required). Keep them small; numerical algorithms stay
   in Python.

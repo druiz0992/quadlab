@@ -212,7 +212,7 @@ src/robotlab/
     ├── driving_keyboard.py # Tk driving window
     └── keyboard.py         # Tk keyboard window (key/focus state only)
 
-gazebo_plugins/             # C++ gz-sim system plugins (lockstep barrier); built into
+gazebo_plugins/             # C++ gz-sim system plugins (lockstep barrier, held body force); built into
                             #   build/gazebo_plugins by robotlab-build-plugins
 configs/                    # Layerable drone JSON configurations, by topic:
 ├── vehicles/               #   airframes: micro, racing_5in, 10in_4s, heavy_lift, battery_low

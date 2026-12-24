@@ -938,12 +938,20 @@ the ambient temperature during keyboard flight does not change it.
 `F = −½ ρ (Cd·A)_i v_i |v_i|` for each body axis.
 Here v is the speed through the air, so wind counts. `drag_area_m2` is Cd·A per
 axis (default [0.012, 0.012, 0.03] m²). Twice the speed gives four times the
-drag. Python applies it every odometry
-sample through Gazebo's ApplyLinkWrench system
-(`simulation/gazebo/body_drag.py`). Measured on gz-sim 8: persistent wrenches
-are in world axes and **accumulate**, so each update publishes only the
-change. Works in every control mode; use lockstep with a high odometry rate
-for accurate force updates.
+drag. Python computes it at every odometry sample, and Gazebo holds that force
+until the next one (`simulation/gazebo/body_drag.py`). Works in every control
+mode; use lockstep with a high odometry rate for accurate force updates.
+
+**Build the plugins** (`robotlab-build-plugins`). RobotLab's plugin holds only
+the newest force. Without it RobotLab uses Gazebo's ApplyLinkWrench, which
+keeps every force it ever got, so long flights get slower and slower. The
+flight itself is the same. Measured in lockstep:
+
+| Flight with drag | With the plugin | Without |
+| --- | --- | --- |
+| 30 s | 9 s | 41 s |
+| 60 s | 14 s | 133 s |
+| 120 s | 25 s | not measured |
 
 Verified in lockstep with all motors stopped (ρ = 1.225 kg/m³): falling
 from 60 m with Cd·A = 0.3 m², the drone fell 21.50 m in 3 s against 21.44 m for the exact
@@ -1048,8 +1056,8 @@ exists.
 ## Fixed wing and quadplanes (`fixed_wing`)
 
 Rotor-thrust mode only. `simulation/fixed_wing.py` computes wing, tail, and
-control-surface forces in Python and applies them, with body drag, as one
-persistent ApplyLinkWrench. That wrench acts at the link origin, which was
+control-surface forces in Python and applies them, with
+[body drag](#quadratic-body-drag-aerodynamicsbody_drag), as one held wrench. That wrench acts at the link origin, which was
 verified with an offset centre of mass. The wing sees airspeed relative to
 RobotLab's wind.
 

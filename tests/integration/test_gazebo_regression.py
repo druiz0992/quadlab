@@ -580,3 +580,34 @@ def test_the_drone_model_moves_like_gazebo(tmp_path):
     # Verified 2026-12-24: velocity to 1%, turn rates to 14% of their change.
     velocity = [c for c in checks if c.state == "velocity" and c.axis < 2]
     assert max(c.error_rms / c.change_rms for c in velocity) < 0.03
+
+
+def test_the_held_force_flies_like_gazebos_own(tmp_path, monkeypatch):
+    """Body drag through RobotLab's plugin and through ApplyLinkWrench."""
+    import shutil
+
+    from robotlab.simulation.gazebo import plugins
+
+    built = plugins.plugin_dir()
+    if not (
+        plugins.body_wrench_plugin_available() and plugins.lockstep_plugin_available()
+    ):
+        pytest.skip("needs both Gazebo plugins (robotlab-build-plugins)")
+    layers = [
+        "configs/missions/circle.json",
+        "configs/environment/aerodynamics.json",
+    ]
+    held = fly(tmp_path / "held", layers, 8)
+    only_lockstep = tmp_path / "plugins"
+    only_lockstep.mkdir()
+    shutil.copy(built / plugins.LOCKSTEP_LIBRARY, only_lockstep)
+    monkeypatch.setenv("ROBOTLAB_PLUGIN_DIR", str(only_lockstep))
+    fly(tmp_path / "persistent", layers, 8)
+    assert held["body_drag"]["max_force_n"] > 0.01
+
+    def positions(side):
+        lines = (tmp_path / side / "run" / "telemetry.jsonl").read_text().splitlines()
+        return np.array([json.loads(line)["position"] for line in lines])
+
+    # Verified 2026-12-24: identical for 30 s with drag, 3 nm with wings.
+    np.testing.assert_allclose(positions("held"), positions("persistent"), atol=1e-6)

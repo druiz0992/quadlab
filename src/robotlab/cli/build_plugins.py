@@ -3,7 +3,12 @@
 import argparse
 from pathlib import Path
 
-from ..simulation.gazebo.plugins import LOCKSTEP_LIBRARY, build_plugins, plugin_dir
+from ..simulation.gazebo.plugins import (
+    BODY_WRENCH_LIBRARY,
+    LOCKSTEP_LIBRARY,
+    build_plugins,
+    plugin_dir,
+)
 
 
 def main() -> None:
@@ -18,7 +23,8 @@ def main() -> None:
         directory = build_plugins(Path(args.build_dir) if args.build_dir else None)
     except RuntimeError as error:
         parser.error(str(error))
-    print(f"Built {directory / LOCKSTEP_LIBRARY}")
+    for library in (LOCKSTEP_LIBRARY, BODY_WRENCH_LIBRARY):
+        print(f"Built {directory / library}")
     if args.build_dir:
         print(f"Set ROBOTLAB_PLUGIN_DIR={directory} so runs find it")
 

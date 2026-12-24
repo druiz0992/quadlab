@@ -12,6 +12,10 @@ docs/2_simulation.md). ``simulation.lockstep_barrier`` selects it:
 ``plugin`` requires it, ``service`` uses the world control service
 (commands can then take effect one period late under heavy load), and
 ``auto`` uses the plugin when it is built.
+
+``RobotlabBodyWrench`` holds the drone's body drag and wing forces. It is used
+when it is built. Without it Gazebo's own ApplyLinkWrench does the same, but
+long flights get slower and slower (see ``body_drag.py``).
 """
 
 import os
@@ -24,6 +28,9 @@ SOURCE_DIR = REPOSITORY / "gazebo_plugins"
 LOCKSTEP_LIBRARY = "librobotlab-lockstep.so"
 LOCKSTEP_FILENAME = "robotlab-lockstep"
 LOCKSTEP_NAME = "robotlab::Lockstep"
+BODY_WRENCH_LIBRARY = "librobotlab-body-wrench.so"
+BODY_WRENCH_FILENAME = "robotlab-body-wrench"
+BODY_WRENCH_NAME = "robotlab::BodyWrench"
 BARRIERS = ("auto", "plugin", "service")
 
 
@@ -35,6 +42,10 @@ def plugin_dir() -> Path:
 
 def lockstep_plugin_available() -> bool:
     return (plugin_dir() / LOCKSTEP_LIBRARY).is_file()
+
+
+def body_wrench_plugin_available() -> bool:
+    return (plugin_dir() / BODY_WRENCH_LIBRARY).is_file()
 
 
 def lockstep_barrier(settings: dict) -> str | None:

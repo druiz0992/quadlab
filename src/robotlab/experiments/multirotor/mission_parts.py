@@ -26,7 +26,7 @@ from ...core.measurements import GpsReading
 from ...evaluation.health import HealthThresholds, RunHealth
 from ...simulation.esc import EscModel
 from ...simulation.gazebo.actuators import RotorThrustControl
-from ...simulation.gazebo.body_drag import BodyForce
+from ...simulation.gazebo.body_drag import body_force
 from ...simulation.gazebo.config import DroneConfig, sample_timing_warnings
 from ...simulation.gazebo.ingress import (
     LockstepOrderer,
@@ -280,7 +280,7 @@ def _build_vehicle_models(run: DroneRun) -> VehicleModels:
         winch=_build_winch(run),
         moving=_build_moving_obstacles(run),
         forces=ExternalForces(
-            settings, BodyForce(node) if needs_force else None, run.recorder
+            settings, body_force(node) if needs_force else None, run.recorder
         ),
     )
 

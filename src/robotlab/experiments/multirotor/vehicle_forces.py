@@ -18,7 +18,7 @@ from ...simulation.fixed_wing import FixedWingAero, ServoBank
 
 
 class ExternalForces:
-    """Body drag plus wing wrench, applied through a ``BodyForce`` publisher.
+    """Body drag plus wing wrench, applied by ``body_force`` (simulation/gazebo/body_drag.py).
 
     ``body_force`` is None when neither effect is enabled (nothing is
     published). ``recorder`` logs to Rerun (or a fake).

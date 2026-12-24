@@ -94,10 +94,12 @@ python -m pip install -e '.[dev,gazebo,mujoco,policies,control]'
 enough for the unit tests and for generating worlds. Run the install again
 after updating the project.
 
-### Lockstep plugin
+### Gazebo plugins
 
 In a **lockstep** run Gazebo waits for Python at every step, so the same command
-always gives the same flight. This needs a small plugin. Build it once:
+always gives the same flight. This needs a small plugin. A second one keeps long
+drone flights with body drag or wings fast. Build both once, and again after
+updating the project:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -105,7 +107,7 @@ robotlab-build-plugins
 ```
 
 It needs cmake, g++, and the Gazebo development files from ROS Jazzy. Without
-it lockstep still works, but on a busy computer runs can differ
+them lockstep still works, but on a busy computer runs can differ
 ([details](docs/2_simulation.md#lockstep-simulation)).
 
 ## Keyboard controls
