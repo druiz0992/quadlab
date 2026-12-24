@@ -298,6 +298,16 @@ robotlab-replay outputs/rec --output outputs/rec-cmp --estimator gps_imu_ekf \
 # several estimators in one live run: configs/algorithms/ekf_with_observers.json
 ```
 
+Check a [dynamics model](12_dynamics.md) against a flight:
+
+```bash
+robotlab --headless --control-mode rotor-thrust \
+  --drone configs/missions/figure_eight.json \
+  --drone configs/algorithms/record_model_check.json \
+  --drone configs/control/lockstep.json --duration 20 --output outputs/model-flight
+robotlab-check-model outputs/model-flight
+```
+
 Fly many variations and compare them. `--save-baseline` stores the averages, and `--check` compares with them later.
 
 ```bash

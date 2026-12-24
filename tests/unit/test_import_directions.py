@@ -18,10 +18,12 @@ import pytest
 import robotlab
 
 ROOT = Path(robotlab.__file__).parent
-ALGORITHM_IMPORTS = {"core", "sensors"}
+# Models of motion are for every algorithm, also for the filters.
+ALGORITHM_IMPORTS = {"core", "sensors", "dynamics"}
 ALLOWED: dict[str, set[str]] = {
     "core": set(),
     "sensors": {"core"},
+    "dynamics": {"core"},
     "simulation": {"core", "sensors"},
     "estimation": ALGORITHM_IMPORTS,
     "control": ALGORITHM_IMPORTS,
@@ -34,6 +36,7 @@ ALLOWED: dict[str, set[str]] = {
     "testing": {
         "core",
         "sensors",
+        "dynamics",
         "simulation",
         "estimation",
         "control",
@@ -43,6 +46,7 @@ ALLOWED: dict[str, set[str]] = {
     "experiments": {
         "core",
         "sensors",
+        "dynamics",
         "simulation",
         "estimation",
         "control",

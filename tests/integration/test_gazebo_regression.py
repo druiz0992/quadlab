@@ -563,3 +563,20 @@ def test_drone_race_is_fair_and_repeatable(tmp_path):
     assert ranking[0]["total_time_s"] == pytest.approx(21.8, abs=0.5)
     assert ranking[1]["finished"] and ranking[3]["gates_passed"] >= 3
     assert not any(racer["missed_gates"] for racer in ranking)
+
+
+def test_the_drone_model_moves_like_gazebo(tmp_path):
+    """The formulas of dynamics/multirotor.py against a figure eight."""
+    pytest.importorskip("casadi")
+    from robotlab.experiments.harness.model_check import check_run
+
+    layers = [
+        "configs/missions/figure_eight.json",
+        "configs/algorithms/record_model_check.json",
+    ]
+    fly_concurrently([(tmp_path / "eight", layers, 12)])
+    checks = check_run(tmp_path / "eight" / "run")
+    assert {c.verdict for c in checks} <= {"good", "hardly moved"}
+    # Verified 2026-12-24: velocity to 1%, turn rates to 14% of their change.
+    velocity = [c for c in checks if c.state == "velocity" and c.axis < 2]
+    assert max(c.error_rms / c.change_rms for c in velocity) < 0.03

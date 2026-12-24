@@ -13,6 +13,10 @@ class DroneProperties:
     rotors: tuple = ((0.2, 0.2, 1), (-0.2, -0.2, 1), (0.2, -0.2, -1), (-0.2, 0.2, -1))
     thrust_coefficient: float = 8.55e-6
     moment_ratio: float = 0.016
+    # A propeller moving sideways through the air at v (m/s, perpendicular to
+    # its axis) feels a force and a torque against v: coefficient × speed × v.
+    rotor_drag_coefficient: float = 8e-5  # N / (rad/s · m/s)
+    rolling_moment_coefficient: float = 1e-6  # N m / (rad/s · m/s)
     max_rotor_speed: float = 1000.0
     thrust_limit_n: float | None = None
     # Rotor plane above the body origin and propeller diameter, in metres.

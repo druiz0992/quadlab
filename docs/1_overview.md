@@ -71,7 +71,8 @@ src/robotlab/
 ├── cli/                    # Argument parsing: `robotlab` (gazebo.py), `robotlab-batch`
 │                           #   (batch.py), `robotlab-replay` (replay.py), `robotlab-magcal`
 │                           #   (magcal.py), `robotlab-imucal` (imucal.py),
-│                           #   `robotlab-eval-estimators` (eval_estimators.py); shared exit
+│                           #   `robotlab-eval-estimators` (eval_estimators.py),
+│                           #   `robotlab-check-model` (check_model.py); shared exit
 │                           #   statuses and SIGTERM handling (common.py)
 ├── core/                   # Small shared types: frames, gravity, vehicle properties,
 │                           #   measurement samples and every bus payload type
@@ -91,6 +92,9 @@ src/robotlab/
 │   ├── imaging/            # Camera and lidar effects Gazebo does not render
 │   └── barometer.py, airspeed.py, optical_flow.py, battery_monitor.py,
 │                           #   esc_telemetry.py, wheel_encoders.py, joint_encoders.py
+├── dynamics/               # Models of motion as formulas, with derivatives (model.py,
+│                           #   rotation.py), the drone (multirotor.py), a pendulum
+│                           #   (examples/), comparison with a flight (flight_check.py)
 ├── estimation/
 │   ├── interface.py        # StateEstimator plug-in contract, Innovation
 │   ├── examples/           # starter_filter (docs/10), imu_gps_filter, wheel_odometry_filter,
@@ -236,7 +240,8 @@ outputs/                    # Generated worlds, recordings, telemetry (not commi
 | --- | --- | --- |
 | core | Frame conventions, gravity, small types shared by other packages | nothing |
 | sensors | Describe, decode, or perturb measurements; never estimate | core |
-| estimation / control / perception / planning / rl | Numerical algorithms, independent of Gazebo, Rerun, GUI, CLI, and processes | core, sensors |
+| dynamics | Models of motion as formulas; no control or estimation | core |
+| estimation / control / perception / planning / rl | Numerical algorithms, independent of Gazebo, Rerun, GUI, CLI, and processes | core, sensors, dynamics |
 | simulation | Simulator-specific state, settings, SDF, and transport adapters | core, sensors |
 | evaluation | Score runs against the simulator's true state | core, control, simulation |
 | visualization | Observe and record data; never decide commands or run algorithms | core, sensors, control, simulation |

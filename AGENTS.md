@@ -46,7 +46,7 @@ in [README.md](README.md); design, behavior, and reference material are in
 ## 3. Architecture boundaries
 
 - Numerical algorithms live in `estimation`, `control`, `perception`,
-  `planning`, or `rl`. They must not depend on simulator transport, viewers,
+  `planning`, or `rl`, and models of motion for them in `dynamics`. They must not depend on simulator transport, viewers,
   CLI parsing, or process management.
 - Sensor models and message decoding go in `sensors`; simulator adapters and
   SDF construction in `simulation`; orchestration in `experiments`; plotting,
@@ -143,6 +143,7 @@ the main point first, and an example where something is hard to understand.
 | `docs/9_bipeds.md` | Bipeds in MuJoCo: models, settings, timing, outputs | Biped behavior or contracts change |
 | `docs/10_first_filter.md` | Tutorial with the starter filter | The filter contract, `robotlab-replay`, or the scores in it change |
 | `docs/11_commands.md` | Commands to copy | A command or an example file changes |
+| `docs/12_dynamics.md` | Dynamics models, their derivatives, and the flight check | `dynamics` or `robotlab-check-model` changes |
 
 When a proposal in the roadmap is implemented, move its description into the
 relevant numbered doc. Do not create new top-level docs; extend these, or add
@@ -154,7 +155,7 @@ a new numbered file if a topic truly needs one. Keep links relative and valid.
   arrays in measurement samples). Gazebo bindings (`gz.transport13`,
   `gz.msgs10`) must match the system interpreter: currently Python 3.12
   from ROS Jazzy (`source /opt/ros/jazzy/setup.bash`).
-- Rerun, MuJoCo, and ONNX Runtime are pinned in `pyproject.toml`; change pins
+- Rerun, MuJoCo, ONNX Runtime, and CasADi are pinned in `pyproject.toml`; change pins
   deliberately. Never copy external robot models with restrictive licences
   (e.g. the Microduck's CC BY-NC-SA meshes) into the repository.
 - `gazebo_plugins/` holds C++ gz-sim system plugins (currently the lockstep

@@ -91,6 +91,12 @@ of 0.58 m. The attitude loop and the mixer did not change.
 To change only the gains, use the `controller` section, or for one part
 `"attitude_loop_options": {"attitude_gain": [2, 2, 1]}`.
 
+### Using a model
+
+LQR, MPC, and similar controllers need formulas for how the drone moves.
+[12 Dynamics models](12_dynamics.md) gives you a drone model with its derivatives, and
+checks your own model against a flight.
+
 ### Which rotor is which
 
 The default drone, seen from above (x is forward, y is left):

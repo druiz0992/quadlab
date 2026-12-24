@@ -68,6 +68,7 @@ and graphs. `--headless` hides Gazebo; with `--keyboard`, Rerun still opens.
 | Find a command for a robot, sensor, or fault | [11 Command list](docs/11_commands.md) |
 | Write or tune an estimator | [5 Estimation](docs/5_estimation.md) |
 | Write or tune a drone controller | [4 Control](docs/4_control.md) |
+| Describe a robot's motion as formulas, for LQR or MPC | [12 Dynamics models](docs/12_dynamics.md) |
 | Compare algorithms, and read the scores | [7 Experiments](docs/7_experiments.md) |
 | Look up a setting | [3 Configuration](docs/3_configuration.md) |
 | Understand the code | [1 Overview](docs/1_overview.md), then [2 Simulation](docs/2_simulation.md) |
@@ -85,10 +86,11 @@ and a desktop.
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e '.[dev,gazebo,mujoco,policies]'
+python -m pip install -e '.[dev,gazebo,mujoco,policies,control]'
 ```
 
-`mujoco` and `policies` are only for two-legged robots. `'.[dev]'` alone is
+`mujoco` and `policies` are only for two-legged robots, and `control` only for
+[dynamics models](docs/12_dynamics.md). `'.[dev]'` alone is
 enough for the unit tests and for generating worlds. Run the install again
 after updating the project.
 

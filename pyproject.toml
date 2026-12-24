@@ -16,6 +16,8 @@ gazebo = ["rerun-sdk==0.24.1", "protobuf>=4.25,<6"]
 mujoco = ["mujoco==3.17.0"]
 # ONNX policy runner for bipeds (control/onnx_policy.py).
 policies = ["onnxruntime==1.31.0"]
+# Dynamics models with derivatives and optimisation (dynamics/, docs/12_dynamics.md).
+control = ["casadi==3.8.2"]
 
 [project.scripts]
 robotlab = "robotlab.cli.gazebo:main"
@@ -25,6 +27,7 @@ robotlab-magcal = "robotlab.cli.magcal:main"
 robotlab-imucal = "robotlab.cli.imucal:main"
 robotlab-replay = "robotlab.cli.replay:main"
 robotlab-eval-estimators = "robotlab.cli.eval_estimators:main"
+robotlab-check-model = "robotlab.cli.check_model:main"
 robotlab-build-plugins = "robotlab.cli.build_plugins:main"
 
 [tool.setuptools.packages.find]
@@ -57,7 +60,7 @@ module = ["gz.*", "mujoco.*", "onnxruntime.*", "scipy.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-# MuJoCo and ONNX Runtime ship only partial type information; treat them as Any.
-module = ["mujoco", "mujoco.*", "onnxruntime", "onnxruntime.*"]
+# These ship only partial type information; treat them as Any.
+module = ["casadi", "mujoco", "mujoco.*", "onnxruntime", "onnxruntime.*"]
 follow_imports = "skip"
 

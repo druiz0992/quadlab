@@ -70,6 +70,8 @@ def drone_properties(data: Settings) -> DroneProperties:
         rotor_axes=axes if custom_layout else None,
         thrust_coefficient=motors["thrust_coefficient_n_s2"],
         moment_ratio=motors["reaction_moment_ratio_m"],
+        rotor_drag_coefficient=motors["rotor_drag_coefficient"],
+        rolling_moment_coefficient=motors["rolling_moment_coefficient"],
         max_rotor_speed=motors["max_speed_rad_s"],
         thrust_limit_n=motors["max_thrust_n"],
         rotor_height=vehicle["rotor_height_m"],

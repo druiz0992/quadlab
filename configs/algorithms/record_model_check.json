@@ -1,0 +1,4 @@
+{
+  "extends": "record_replay.json",
+  "control": {"odometry_rate_hz": 250, "publish_on_send": true}
+}
