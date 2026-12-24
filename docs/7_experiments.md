@@ -59,6 +59,7 @@ for complete plug-ins.
 | `gps_reference` | The GPS position of the world's origin |
 | `vehicle` | Mass, size, rotors: as designed. With randomization the simulated drone differs, and you are not told |
 | `wheeled`, `track` | The same for wheeled robots, and the race track or route |
+| `course` | The gates of a [drone race](2_simulation.md#drone-race), in flying order |
 | `sensors` | For every sensor that is on: its frame, rate, and where it is mounted |
 | `log(...)` | Records your own values (below) |
 
@@ -120,7 +121,7 @@ class MyController:
 ```
 
 - `state` has position, velocity, attitude, turn rate, and `source` (`truth` or
-  `estimate`).
+  `estimate`). In a race, `state.opponents` has the other drones' true states.
 - `request` is what to do: a `FlightCommand` (keyboard, take-off, or failsafe) or a
   `ReferencePoint` (mission).
 - `update_attitude` returns one thrust per rotor (N).
@@ -433,6 +434,7 @@ value.
 | `no_liftoff` | failed | commanded thrust ≥ `no_liftoff_thrust_ratio` × weight for `no_liftoff_s` while the vehicle neither rose 5 cm nor moved faster than 0.2 m/s (commands not reaching the motors, a pinned vehicle) |
 | `incomplete` | failed | the run ended on an error before its duration (e.g. a stale estimate) |
 | `interrupted` | warning | Ctrl-C or SIGTERM (closing the keyboard window is a normal end) |
+| `vehicle_contact` | warning | touched an opponent in a race |
 | `ground_contact` | warning | a touchdown after at least `touchdown_gap_s` without contact; resting on the ground from the start is not one |
 | `tracking_lost` | warning | tracking position error (mission or controller reference, see Metrics) above `tracking_lost_m` for `tracking_lost_s`; a warning on purpose, so poor tracking stays in batch aggregates as a result |
 | `left_ground_area` | warning | flew past the ground plane's edge (also `left_ground_area_s`) |

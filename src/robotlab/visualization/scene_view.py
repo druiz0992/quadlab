@@ -19,6 +19,7 @@ from .rerun_stream import RerunStream
 
 # Generated helper models that are not obstacles (drawn by other views).
 SKIPPED_MODELS = frozenset({"surfaces"})
+OBSTACLE_COLOR = [170, 115, 75]
 TERRAIN_COLOR = [105, 125, 90]
 # Marker colour, and whether the sensor points somewhere (along its +x axis).
 SENSOR_STYLE = {
@@ -148,7 +149,7 @@ class SceneView:
                 box = self._stream.rr.Boxes3D(
                     half_sizes=[np.array(_numbers(size)) / 2],
                     centers=[_numbers(visual.findtext("pose"))[:3]],
-                    colors=[170, 115, 75],
+                    colors=[_color(visual)],
                 )
                 self._stream.log(f"{path}/box{index}", box, static=True)
 
@@ -194,6 +195,17 @@ class SceneView:
         clear = self._stream.rr.Clear(recursive=True)
         self._stream.log(f"world/obstacles/{name}", clear)
 
+    def move_opponent(
+        self, name: str, position_m: ArrayLike, quaternion_xyzw: ArrayLike
+    ) -> None:
+        """Move an opponent by its own position messages. The slower general
+        messages then no longer move it."""
+        self.obstacle_names.discard(name)
+        transform = self._stream.rr.Transform3D(
+            translation=position_m, quaternion=quaternion_xyzw
+        )
+        self._stream.log(f"world/obstacles/{name}", transform)
+
     def move_obstacle(self, pose: Any) -> None:
         """Apply a Gazebo pose message, only if the obstacle really moved."""
         p, q = pose.position, pose.orientation
@@ -205,6 +217,14 @@ class SceneView:
             translation=key[:3], quaternion=list(key[3:])
         )
         self._stream.log(f"world/obstacles/{pose.name}", transform)
+
+
+def _color(visual: ET.Element) -> list[int]:
+    """The colour of a box in the world file, or brown."""
+    text = visual.findtext("material/diffuse")
+    if text is None:
+        return OBSTACLE_COLOR
+    return [round(255 * float(value)) for value in text.split()[:3]]
 
 
 def _read_tile(texture: Path) -> np.ndarray:

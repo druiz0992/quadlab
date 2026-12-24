@@ -119,6 +119,11 @@ class GazeboRerunRecorder:
         """Hide a removed obstacle (scene_view.py)."""
         self.scene.remove_obstacle(name)
 
+    def log_opponent(self, state: Any) -> None:
+        """Move a race opponent (scene_view.py)."""
+        self.stream.set_time(state.sim_time_ns * 1e-9)
+        self.scene.move_opponent(state.name, state.position_m, state.quaternion_xyzw)
+
     def log_vector(
         self,
         path: str,

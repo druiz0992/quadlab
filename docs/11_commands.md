@@ -64,6 +64,17 @@ robotlab --headless --rerun --control-mode rotor-thrust --scene worlds/airfield.
   --drone configs/control/lockstep.json --duration 160 --output outputs/quadplane
 ```
 
+Race against three opponents through eight gates. Fly forward to start. The
+second command flies by itself, so you can watch.
+
+```bash
+robotlab --keyboard --headless --scene worlds/drone_race.json \
+  --drone configs/scenarios/drone_race.json --output outputs/drone-race
+robotlab --headless --rerun --control-mode rotor-thrust --scene worlds/drone_race.json \
+  --drone configs/scenarios/drone_race.json --drone configs/missions/drone_race_laps.json \
+  --drone configs/control/lockstep.json --duration 135 --output outputs/drone-race-auto
+```
+
 ## Choose a drone and its settings
 
 Other drones: micro, 5-inch racer with FPV camera, and heavy lift.

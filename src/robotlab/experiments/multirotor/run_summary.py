@@ -25,6 +25,7 @@ def build_summary(loop: Any, metrics: dict[str, Any]) -> dict[str, Any]:
         **_messages(loop),
         **_sensors_and_vehicle(loop, sensors),
         **_flight(loop, sensors),
+        **_race(loop),
     )
 
 
@@ -147,6 +148,12 @@ def _flight(loop: Any, sensors: dict[str, Any]) -> dict[str, Any]:
         sample_timing_warnings=sample_timing_warnings(settings),
         imu_startup_gyro_bias_rad_s=sensors["imu_startup_gyro_bias_rad_s"],
     )
+
+
+def _race(loop: Any) -> dict[str, Any]:
+    """The result of a drone race; no entry in other runs."""
+    race = loop.parts.race
+    return {} if race is None else dict(race=race.summary())
 
 
 def _moving_obstacles(moving: Any | None) -> dict[str, float] | None:

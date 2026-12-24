@@ -30,7 +30,7 @@ To just try it, read the [README](../README.md). To write a filter, start with
 
 | Area | What you can do |
 | --- | --- |
-| Drones | Fly quads, hexacopters, and a quadplane. Presets from 30 g to 6 kg |
+| Drones | Fly quads, hexacopters, and a quadplane. Presets from 30 g to 6 kg. Race through gates against opponents |
 | Wheeled robots | Drive a rover, race car, or tractor, with tyres, suspension, opponents, trailer, and plough |
 | Two-legged robots | Stand, or walk with a ready-made policy |
 | Sensors | IMU, GPS, barometer, compass, distance, optical flow, camera, 2D and 3D lidar, airspeed, battery, rotor speed, wheel and joint encoders |
@@ -131,6 +131,7 @@ src/robotlab/
 │   ├── powertrain.py       # Battery speed limit and ground effect on motor speeds
 │   ├── esc.py              # ESC update rate and command resolution
 │   ├── randomization.py    # Per-run true vehicle vs nominal (model mismatch)
+│   ├── racing_line.py      # Line and speed of drone race opponents
 │   ├── mujoco/             # Bipeds: settings (config.py), MJCF scene loading and edits
 │   │                       #   (scene.py), truth and IMU readout (state.py), test biped
 │   ├── wheeled/            # Wheeled robots: presets and validation (config.py), tyres,
@@ -143,6 +144,7 @@ src/robotlab/
 │       ├── vehicle.py      # Drone SDF: body, rotors, motors, native controller
 │       ├── body_sensors.py # Sensor SDF, for drones and wheeled robots
 │       ├── payload_model.py  # Payload box, cable, and winch SDF
+│       ├── race_models.py  # Gates and opponents of a drone race
 │       ├── wheeled_vehicle.py  # Wheeled-robot SDF: chassis, wheels, opponents
 │       ├── hitch_models.py # Trailer and plough SDF
 │       ├── wheel_shapes.py # Wheel cylinders shared by vehicles and trailers
@@ -172,7 +174,8 @@ src/robotlab/
 │   │                       #   (builds each part), mission_loop.py (runs them),
 │   │                       #   rotor_mission.py, rotor_loop.py, takeoff.py, failsafe.py,
 │   │                       #   vehicle_forces.py, run_summary.py, keyboard_flight.py,
-│   │                       #   effect_toggles.py, flying_object.py
+│   │                       #   effect_toggles.py, flying_object.py, race.py (opponents,
+│   │                       #   start, and referee of a drone race)
 │   ├── wheeled/            # Rover/car/tractor: wheeled_run.py (the steps), wheeled_parts.py
 │   │                       #   and opponent_parts.py (build each part), controllers.py
 │   │                       #   (choice of controller), wheeled_mission.py (runs them),

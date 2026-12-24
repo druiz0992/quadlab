@@ -1,0 +1,11 @@
+{
+  "extends": "../vehicles/racing_5in.json",
+  "race": {
+    "laps": 3,
+    "opponents": [
+      {"name": "blue", "speed_mps": 7.0, "corner_accel_mps2": 6.0, "lateral_offset_m": 0.0, "color": [0.1, 0.3, 0.9]},
+      {"name": "yellow", "speed_mps": 6.0, "corner_accel_mps2": 5.0, "lateral_offset_m": 0.6, "color": [0.95, 0.8, 0.1]},
+      {"name": "purple", "speed_mps": 5.0, "corner_accel_mps2": 4.0, "lateral_offset_m": -0.6, "color": [0.6, 0.2, 0.8]}
+    ]
+  }
+}

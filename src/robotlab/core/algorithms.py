@@ -21,6 +21,7 @@ from scipy.spatial.transform import Rotation
 
 from .measurements import GpsReading
 from .vehicle import DroneProperties
+from .gates import GateCourse
 from .track import Track
 from .camera import SENSOR_FROM_OPTICAL, CameraCalibration
 from .wheeled_vehicle import WheeledProperties
@@ -113,6 +114,8 @@ class AlgorithmContext:
     )
     # The scene's race track (map knowledge, core/track.py), else None.
     track: Track | None = field(default=None, metadata={"serialize": False})
+    # The scene's race gates in flying order (core/gates.py), else None.
+    course: GateCourse | None = field(default=None, metadata={"serialize": False})
     # Nominal legged robot (MuJoCo biped runs, core/legged.py), else None.
     legged: LeggedProperties | None = field(default=None, metadata={"serialize": False})
 

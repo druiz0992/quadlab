@@ -17,6 +17,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .manual import FlightCommand
+from ..core.opponents import OpponentState
 from .references import ReferencePoint
 
 
@@ -25,7 +26,8 @@ class ControlState:
     """State the controller flies on (world ENU, xyzw body-to-world,
     body-axis rates). ``source`` is "truth" or "estimate". ``airspeed_mps``:
     air-relative speed along body +x (truth), or the latest delivered pitot
-    reading (estimate mode); None without one."""
+    reading (estimate mode); None without one. ``opponents``: the true states
+    of the other drones in a race (empty otherwise)."""
 
     sim_time_ns: int
     position_m: NDArray[np.float64]
@@ -34,6 +36,7 @@ class ControlState:
     body_rates_rad_s: NDArray[np.float64]
     source: str = "truth"
     airspeed_mps: float | None = None
+    opponents: tuple[OpponentState, ...] = ()
 
 
 @runtime_checkable

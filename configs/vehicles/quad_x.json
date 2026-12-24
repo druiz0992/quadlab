@@ -968,5 +968,11 @@
       1.0
     ],
     "start_on_ground": false
+  },
+  "race": {
+    "laps": 3,
+    "start_distance_m": 0.5,
+    "opponent_rate_hz": 50.0,
+    "opponents": []
   }
 }

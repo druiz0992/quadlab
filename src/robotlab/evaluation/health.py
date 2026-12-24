@@ -19,7 +19,7 @@ worst value seen:
 | ``interrupted`` | warning | the user interrupted the run |
 | ``ground_contact`` | warning | touchdown after ``touchdown_gap_s`` without contact |
 | ``chassis_ground_contact`` | warning | wheeled robots: the body box touched the ground (bottoming out, rollover) |
-| ``vehicle_contact`` | warning | wheeled robots: contact with an opponent vehicle (racing incident) |
+| ``vehicle_contact`` | warning | contact with an opponent in a race |
 | ``jackknife`` | warning | wheeled robots with a trailer: hitch yaw beyond 90 % of its limit |
 | ``off_track`` | warning | wheeled robots on a scene track: every wheel beyond the track edge (count: episodes) |
 | ``tracking_lost`` | warning | position error above ``tracking_lost_m`` for ``tracking_lost_s`` (kept in batch aggregates: it is a result, not a broken run) |
@@ -251,6 +251,11 @@ class RunHealth:
                     f"contact with {model}",
                     subject=model,
                 )
+        if not self._wheeled:
+            # Drone races: a bump between drones is only the warning above.
+            others = [model for model in others if model not in self._vehicles]
+            if not others:
+                return
         self._check_impact(sim_time_ns, t, others)
         if self._wheeled:
             if GROUND_MODELS & set(others):

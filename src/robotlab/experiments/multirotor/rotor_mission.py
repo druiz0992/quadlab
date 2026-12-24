@@ -19,7 +19,7 @@ on truth, the powertrain physics, and evaluation.
 
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 import time
 from typing import Any, TextIO
@@ -37,6 +37,7 @@ from .failsafe import BatteryFailsafe
 from ..common.mission import MissionRunner
 from .rotor_loop import RotorControlLoop, TruthState
 from ..common.sensor_pipeline import SensorPipeline, TruthSnapshot
+from .race import DroneRace
 from .takeoff import TakeoffSequence
 from .vehicle_forces import ExternalForces
 
@@ -75,6 +76,7 @@ class RotorMissionParts:
     command_source: Callable[[float], FlightCommand] | None
     terrain: Terrain | None
     truth: TruthSnapshot
+    race: DroneRace | None
     counts: Counter
     command_log: TextIO
     lockstep: bool
@@ -156,6 +158,8 @@ class RotorMission:
         if state is None:
             # Start-up: no estimate yet, or the IMU is still calibrating.
             return False
+        if parts.race is not None:
+            state = replace(state, opponents=parts.race.states())
         override = self._failsafe_step(
             t - first_time,
             state.position_m,
@@ -291,4 +295,7 @@ class RotorMission:
         if surface_commands is not None and parts.forces.fixed_wing.enabled:
             parts.forces.servos.set_command(surface_commands())
         if parts.keyboard is not None:
-            parts.keyboard.show_position(true_position_m)
+            if parts.race is not None:
+                parts.keyboard.show_text(parts.race.status())
+            else:
+                parts.keyboard.show_position(true_position_m)

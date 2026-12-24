@@ -33,7 +33,7 @@ from this page.
 
 - An integral term against steady wind.
 - Flying on with a dead motor, by giving up yaw.
-- An acro controller for flips and rolls.
+- An acro controller for flips and rolls, also for real drone racing.
 - Damping a swinging payload.
 - Quadplane: less overshoot in transition and return, combined height and speed
   control (TECS), and coordinated turns.
@@ -51,6 +51,8 @@ from this page.
   tension, and the hook, and a marker on the payload for a camera.
 - Tuned contacts: friction, bounce, and softness.
 - Ground effect and optical flow above obstacles.
+- Drone race opponents with full physics, for example to race two controllers
+  against each other.
 
 ### Cars, tractors, and rovers
 

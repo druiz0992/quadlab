@@ -403,6 +403,69 @@ kerbs, gravel, grass, start grid, `track` for lap timing); with
 `worlds/farm_field.json` (tractor) and `worlds/rover_terrain.json` (rover)
 see [8 Ground vehicles](8_ground_vehicles.md#worlds).
 
+### Drone race
+
+You against three opponents, three laps through eight gates
+(`worlds/drone_race.json` with `configs/scenarios/drone_race.json`):
+
+```bash
+robotlab --keyboard --headless --scene worlds/drone_race.json \
+  --drone configs/scenarios/drone_race.json --output outputs/drone-race
+```
+
+- **Start:** the opponents wait until you move. So click the keyboard window
+  first, and take your time.
+- **Gates:** fly through them in order. The white gate is the finish line. The
+  keyboard window shows your lap, your next gate, and your place.
+- **If you miss a gate,** turn round and fly through it. Later gates don't
+  count before that.
+- **Result:** the ranking is printed at the end, and saved in `summary.json`
+  under `race`: lap times, gates passed, and gates missed.
+
+Your drone has its full physics: motors, battery, air drag, and controller.
+**Opponents are simpler.** They follow a smooth line through the gates and brake
+for curves, but have no motors. They dodge drones in their way, but they don't
+fight for a place. If you still touch one, you are thrown aside and it hardly
+moves. That is a warning; hitting a gate or the ground fails the run.
+
+You steer with arrow keys and the drone levels itself, so it flies like a fast
+camera drone. Real racers fly in *acro* mode, which RobotLab does not have yet
+([6 Roadmap](6_roadmap.md#control)).
+
+**Make it easier or harder** in the `race` section of the settings:
+
+| Setting | Meaning |
+| --- | --- |
+| `laps` | Number of laps (3) |
+| `start_distance_m` | How far you move before the race starts (0.5 m) |
+| `opponent_rate_hz` | How often opponents are steered (50); must divide `control.odometry_rate_hz` |
+| `opponents` | A list, one entry each (below); at most one per start position |
+
+```json
+{"name": "blue", "speed_mps": 7.0, "corner_accel_mps2": 6.0,
+ "lateral_offset_m": 0.0, "color": [0.1, 0.3, 0.9]}
+```
+
+`speed_mps` is the top speed. A higher `corner_accel_mps2` means faster curves.
+`lateral_offset_m` flies beside the middle of the gates; up to 0.6 m leaves room
+to dodge. Your own top speed is `pilot.forward_mps` (6 m/s).
+
+**Build your own course** with `race` in a scene. The gates are made for you:
+
+```json
+"race": {
+  "gates": [{"position_m": [12, 0, 2], "yaw_deg": 0, "width_m": 4, "height_m": 3}],
+  "grid_m": [[0, 1.5, 1.5]]
+}
+```
+
+List at least three gates, in order; the last is the finish. `position_m` is the
+centre of the opening, and `yaw_deg` the direction to fly through it (0 is east,
+90 is north). `grid_m` are the opponents' start positions.
+
+**Race with your own controller:** it gets the gates in `context.course` and the
+opponents' true positions in `state.opponents`.
+
 ### Obstacle circuit
 
 `worlds/circuit.json` is a 60 × 40 m arena with walls at x = −10/50 m and

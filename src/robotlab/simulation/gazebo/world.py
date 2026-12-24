@@ -33,6 +33,7 @@ from ..moving_obstacles import validate_moving_obstacle
 from ..terrain import Terrain, validate_terrain
 from .plugins import LOCKSTEP_FILENAME, LOCKSTEP_NAME, lockstep_barrier
 from .payload_model import add_payload
+from .race_models import GATE_PREFIX, add_gates, add_race_opponents
 from .vehicle import build_drone, spawn_position
 from .wheeled_vehicle import (
     OPPONENT_COLORS,
@@ -41,6 +42,7 @@ from .wheeled_vehicle import (
     opponent_name,
 )
 from ...core.measurements import GpsReading
+from ...core.gates import GateCourse
 from ...core.track import Track
 from ..wheeled.config import WHEELED_KINDS
 from ..wheeled.ground import (
@@ -122,6 +124,9 @@ def load_scene(path: str | Path) -> dict[str, Any]:
     validate_surfaces(scene)
     validate_spawn_points(scene.get("spawn_points", []))
     Track.from_scene(scene)
+    GateCourse.from_scene(scene)
+    if any(name.startswith(GATE_PREFIX) for name in names):
+        raise ValueError(f"Names starting with {GATE_PREFIX} are for race gates")
     return scene
 
 
@@ -466,6 +471,7 @@ def build_world(
         output.parent.mkdir(parents=True, exist_ok=True)
         _add_wheeled(world, scene, config, terrain, output.parent)
     else:
+        _add_race(world, scene, settings["race"])
         build_drone(world, render_sensors, control_mode, config, terrain=terrain)
     if settings["payload"]["enabled"]:
         add_payload(world, settings["payload"], spawn_position(settings, terrain))
@@ -473,6 +479,25 @@ def build_world(
     output.parent.mkdir(parents=True, exist_ok=True)
     ET.ElementTree(root).write(output, encoding="unicode", xml_declaration=True)
     return output
+
+
+def _add_race(
+    world: ET.Element, scene: Mapping[str, Any], race: Mapping[str, Any]
+) -> None:
+    """Gates and opponents of a drone race. Raises ValueError for opponents in
+    a scene without gates, or with the name of an obstacle."""
+    course = GateCourse.from_scene(scene)
+    opponents = race["opponents"]
+    if course is None:
+        if opponents:
+            raise ValueError("race.opponents needs a scene with race gates")
+        return
+    entries = [*scene["obstacles"], *scene.get("moving_obstacles", [])]
+    used = {entry["name"] for entry in entries} & {o["name"] for o in opponents}
+    if used:
+        raise ValueError(f"Obstacles and opponents share a name: {sorted(used)}")
+    add_gates(world, course)
+    add_race_opponents(world, course, opponents, race["opponent_rate_hz"])
 
 
 def _add_physics(world: ET.Element, config: DroneConfig) -> None:

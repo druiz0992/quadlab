@@ -729,6 +729,17 @@ DEFAULTS: dict[str, Any] = {
         "duration_s": 30.0,
         "pulse_s": 2.0,
     },
+    # Drone race; only used in scenes with gates (scene key ``race``).
+    "race": {
+        "laps": 3,
+        # The race starts when your drone has moved this far (m).
+        "start_distance_m": 0.5,
+        # Position messages of each opponent (Hz); must divide
+        # control.odometry_rate_hz.
+        "opponent_rate_hz": 50.0,
+        # Each: name, speed_mps, corner_accel_mps2, lateral_offset_m, color.
+        "opponents": [],
+    },
     "pilot": {
         "forward_mps": 1.0,
         "yaw_rate_rad_s": 0.7,

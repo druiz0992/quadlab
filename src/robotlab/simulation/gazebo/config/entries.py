@@ -14,6 +14,13 @@ from ...motor_faults import EVENT_TYPES as MOTOR_EVENT_TYPES
 from .primitives import Settings, number, vector3
 
 ROTOR_KEYS = {"position_m", "direction", "axis"}
+RACE_OPPONENT_KEYS = {
+    "name",
+    "speed_mps",
+    "corner_accel_mps2",
+    "lateral_offset_m",
+    "color",
+}
 OBSERVER_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_-]*$")
 
 
@@ -238,3 +245,26 @@ def _validate_fault_parameter(event: Settings, kind: str, name: str) -> None:
         number(event["probability"], name, nonnegative=True)
         if event["probability"] > 1:
             raise ValueError(f"{name} spike probability must be in [0, 1]")
+
+
+def validate_race_opponents(opponents: Any, name: str) -> None:
+    """Drone race opponents: unique names, positive speeds, RGB colours."""
+    if not isinstance(opponents, list):
+        raise ValueError(f"{name} must be a list")
+    names = set()
+    for index, entry in enumerate(opponents):
+        item = f"{name}[{index}]"
+        if not isinstance(entry, dict) or set(entry) != RACE_OPPONENT_KEYS:
+            raise ValueError(f"{item} needs exactly {sorted(RACE_OPPONENT_KEYS)}")
+        label = entry["name"]
+        if not isinstance(label, str) or not label.isidentifier() or label in names:
+            raise ValueError(f"{item}: name must be a unique word")
+        if label in {"you", "drone", "ground", "terrain", "payload"}:
+            raise ValueError(f"{item}: the name {label!r} is already used")
+        names.add(label)
+        number(entry["speed_mps"], f"{item}.speed_mps", positive=True)
+        number(entry["corner_accel_mps2"], f"{item}.corner_accel_mps2", positive=True)
+        number(entry["lateral_offset_m"], f"{item}.lateral_offset_m")
+        vector3(entry["color"], f"{item}.color", nonnegative=True)
+        if max(entry["color"]) > 1:
+            raise ValueError(f"{item}.color values must be from 0 to 1")

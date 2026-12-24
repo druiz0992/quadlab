@@ -525,3 +525,21 @@ def test_textured_yard_renders_its_textures(tmp_path):
     assert summary["health"]["verdict"] == "ok"
     assert _ground_texture_std(output / "camera-first.png") > 1.5
     assert "Missing material" not in (output / "gazebo.log").read_text()
+
+
+def test_drone_race_is_fair_and_repeatable(tmp_path):
+    """Opponents wait for the player, fly every gate, and hit nobody."""
+    race = [
+        "configs/scenarios/drone_race.json",
+        "configs/missions/drone_race_laps.json",
+        {"race": {"laps": 1}},
+    ]
+    first = fly(tmp_path / "a", race, 26, scene="worlds/drone_race.json")
+    second = fly(tmp_path / "b", race, 26, scene="worlds/drone_race.json")
+    assert first["race"] == second["race"]
+    assert first["health"]["verdict"] == "ok", first["health"]["findings"]
+    ranking = first["race"]["ranking"]
+    assert [r["name"] for r in ranking] == ["blue", "yellow", "purple", "you"]
+    assert ranking[0]["total_time_s"] == pytest.approx(21.8, abs=0.5)
+    assert ranking[1]["finished"] and ranking[3]["gates_passed"] >= 3
+    assert not any(racer["missed_gates"] for racer in ranking)

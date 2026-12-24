@@ -150,10 +150,12 @@ class KeyboardWindow:
         return FlightCommand.from_keys(self.keys, self.pilot_rates)
 
     def show_position(self, position: Iterable[float]) -> None:
-        if not self.closed:
-            text = "Position: " + ", ".join(f"{v:.1f}" for v in position) + " m"
-            if text != self.status.get():
-                self.status.set(text)
+        self.show_text("Position: " + ", ".join(f"{v:.1f}" for v in position) + " m")
+
+    def show_text(self, text: str) -> None:
+        """Show one line below the keys."""
+        if not self.closed and text != self.status.get():
+            self.status.set(text)
 
     def close(self) -> None:
         if not self.closed:

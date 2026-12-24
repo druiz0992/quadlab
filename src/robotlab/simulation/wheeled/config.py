@@ -714,6 +714,7 @@ def _reject_drone_features(data: Mapping[str, Any]) -> None:
     enabled = [
         name
         for name, on in (
+            ("race.opponents", data["race"]["opponents"]),
             ("payload", data["payload"]["enabled"]),
             ("fixed_wing", data["fixed_wing"]["enabled"]),
             ("battery", data["battery"]["enabled"]),

@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from numpy.typing import NDArray
 
+from ...core.gates import GateCourse
 from ...core.measurements import GpsReading
 from ...evaluation.health import HealthThresholds, RunHealth
 from ...simulation.esc import EscModel
@@ -53,6 +54,7 @@ from .effect_toggles import EffectToggles
 from .failsafe import BatteryFailsafe
 from .keyboard_flight import keyboard_effects
 from .mission_loop import MissionParts
+from .race import DroneRace, build_race, race_topics
 from .takeoff import TakeoffSequence
 from .vehicle_forces import ExternalForces
 
@@ -186,16 +188,19 @@ def build_parts(run: DroneRun) -> MissionParts:
     )
     for warning in pipeline.calibration_warnings + sample_timing_warnings(run.settings):
         print(f"Warning: {warning}")
+    course = None if run.args.world else GateCourse.from_scene(run.prepared.scene)
+    race = build_race(run.settings, course, run.node)
     effects = _build_effects(run, models, pipeline)
-    algorithms = _build_algorithms(run, pipeline)
-    scoring = _build_scoring(run, pipeline, algorithms.stack)
+    algorithms = _build_algorithms(run, pipeline, course)
+    scoring = _build_scoring(run, pipeline, algorithms.stack, race)
     ingress = MessageIngress()
     ingress.subscribe(
         run.node,
-        subscriptions(run.settings["sensors"], pipeline.esc_telemetry.enabled),
+        subscriptions(run.settings["sensors"], pipeline.esc_telemetry.enabled)
+        + race_topics(run.settings),
     )
     return _collect(
-        run, models, current_wind, pipeline, effects, algorithms, scoring, ingress
+        run, models, current_wind, pipeline, effects, algorithms, scoring, ingress, race
     )
 
 
@@ -208,6 +213,7 @@ def _collect(
     algorithms: Algorithms,
     scoring: Scoring,
     ingress: MessageIngress,
+    race: DroneRace | None,
 ) -> MissionParts:
     """Hand the groups to the mission loop. Only names, no logic."""
     return MissionParts(
@@ -244,6 +250,7 @@ def _collect(
         moving=models.moving,
         forces=models.forces,
         effects=effects,
+        race=race,
         # Sensors, algorithms, and scoring
         pipeline=pipeline,
         stack=algorithms.stack,
@@ -390,7 +397,9 @@ def _build_failsafe(settings: dict[str, Any]) -> BatteryFailsafe | None:
 # Algorithms and scoring -----------------------------------------------------
 
 
-def _build_algorithms(run: DroneRun, pipeline: SensorPipeline) -> Algorithms:
+def _build_algorithms(
+    run: DroneRun, pipeline: SensorPipeline, course: GateCourse | None
+) -> Algorithms:
     settings, output = run.settings, run.prepared.output
     debug = AlgorithmDebugLog(
         output / "algorithm-debug.jsonl", rerun=run.recorder.log_algorithm_debug
@@ -412,6 +421,7 @@ def _build_algorithms(run: DroneRun, pipeline: SensorPipeline) -> Algorithms:
         rotor_mode=run.mode.rotor_mode,
         log=debug,
         need_bus=recording,
+        course=course,
     )
     replay = None
     if recording:
@@ -426,7 +436,10 @@ def _build_algorithms(run: DroneRun, pipeline: SensorPipeline) -> Algorithms:
 
 
 def _build_scoring(
-    run: DroneRun, pipeline: SensorPipeline, stack: AlgorithmStack
+    run: DroneRun,
+    pipeline: SensorPipeline,
+    stack: AlgorithmStack,
+    race: DroneRace | None,
 ) -> Scoring:
     settings = run.settings
     mission = MissionRunner(settings["mission"])
@@ -446,6 +459,11 @@ def _build_scoring(
             ground_height_m=run.ground_height_m,
             ground_half_m=run.ground_half_m,
             weight_n=run.true_weight_n,
+            vehicles=(
+                frozenset(s.name for s in race.opponents.values())
+                if race is not None
+                else frozenset()
+            ),
         ),
     )
 
@@ -460,8 +478,12 @@ def _build_orderer(
     if not run.mode.lockstep:
         return None
     settings = run.settings
+    periods = scheduled_periods_ns(settings, pipeline)
+    opponents = frozenset(kind for _, _, kind in race_topics(settings))
+    for kind in opponents:
+        periods[kind] = 1e9 / settings["race"]["opponent_rate_hz"]
     return LockstepOrderer(
-        ingress, scheduled_periods_ns(settings, pipeline), step_ns(settings)
+        ingress, periods, step_ns(settings), publisher_kinds=opponents
     )
 
 

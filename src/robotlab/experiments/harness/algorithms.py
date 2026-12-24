@@ -38,6 +38,7 @@ from ...core.algorithms import (
     ignore_debug,
 )
 from ...core.camera import CameraCalibration
+from ...core.gates import GateCourse
 from ...core.measurements import EstimatedState, GpsReading, Sample
 from ...core.vehicle import DroneProperties
 from ...core.track import Track
@@ -89,6 +90,7 @@ def build_context(
     log: DebugLog = ignore_debug,
     wheeled: WheeledProperties | None = None,
     track: Track | None = None,
+    course: GateCourse | None = None,
 ) -> AlgorithmContext:
     """Context from configuration only: sensor frames, rates, and mounts.
 
@@ -119,7 +121,13 @@ def build_context(
             CameraCalibration.from_settings(section) if kind == "camera" else None,
         )
     return AlgorithmContext(
-        gps_reference, vehicle, descriptions, log=log, wheeled=wheeled, track=track
+        gps_reference,
+        vehicle,
+        descriptions,
+        log=log,
+        wheeled=wheeled,
+        track=track,
+        course=course,
     )
 
 
@@ -332,6 +340,7 @@ def build_algorithm_stack(
     need_bus: bool = False,
     wheeled: WheeledProperties | None = None,
     track: Track | None = None,
+    course: GateCourse | None = None,
 ) -> AlgorithmStack:
     """Context, estimator, sensor bus, runner, state source, and controller.
 
@@ -340,7 +349,7 @@ def build_algorithm_stack(
     """
     algorithms = settings["algorithms"]
     context = build_context(
-        settings, vehicle, reference, bus_kinds, log, wheeled, track
+        settings, vehicle, reference, bus_kinds, log, wheeled, track, course
     )
     estimator = build_estimator(settings, context)
     observers = build_observers(

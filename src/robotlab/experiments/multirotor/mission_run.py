@@ -21,6 +21,7 @@ from ..common.mission_setup import (
 from ..common.run_setup import prepare_world, validate_run
 from ..common.sensor_pipeline import TruthSnapshot
 from .mission_loop import MissionLoop
+from .race import result_table
 from .mission_parts import DroneRun, build_parts, build_recorder
 
 if TYPE_CHECKING:  # run.py imports this module
@@ -88,6 +89,8 @@ def fly(
         f"Messages: {dict(loop.counts)}; contact samples: {len(loop.collisions)}",
         summary["health"],
     )
+    if "race" in summary:
+        print(result_table(summary["race"]))
     return summary
 
 

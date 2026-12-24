@@ -116,6 +116,7 @@ class MissionParts:
     pipeline: Any
     failsafe: Any | None
     effects: Any | None
+    race: Any | None
     stack: Any
     evaluation: Any
     health: Any
@@ -327,6 +328,7 @@ class MissionLoop:
             command_source=parts.command_source,
             terrain=parts.terrain,
             truth=parts.truth,
+            race=parts.race,
             counts=self.counts,
             command_log=self._files.commands,
             lockstep=parts.lockstep,
@@ -476,6 +478,9 @@ class MissionLoop:
         """Measurement pipeline, algorithms, then the per-kind step."""
         parts = self.parts
         self.counts[kind] += 1
+        if parts.race is not None and kind in parts.race.opponents:
+            parts.recorder.log_opponent(parts.race.on_opponent(kind, message))
+            return True
         # Error and fault models, then recording and the sensor bus
         # (see sensor_pipeline.py); a lost IMU sample goes nowhere.
         message = parts.pipeline.apply_errors(kind, message)
@@ -616,6 +621,8 @@ class MissionLoop:
         truth.body_rates_rad_s = body_rates
         truth.velocity_world_mps = velocity_world
         truth.attitude = Rotation.from_quat(quaternion)
+        if parts.race is not None:
+            parts.race.on_truth(t, p, velocity_world)
         return p, quaternion, velocity_world, body_rates
 
     def _update_payload_and_obstacles(self, stamp: int, t: float) -> None:

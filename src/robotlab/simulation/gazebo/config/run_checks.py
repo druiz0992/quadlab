@@ -247,6 +247,13 @@ def check_control_rates(data: Settings) -> None:
 
 
 # Run in this order. When a file has several problems, the first is reported.
+def check_race(data: Settings) -> None:
+    """Opponents' messages must fit the rhythm of the drone's own."""
+    ratio = data["control"]["odometry_rate_hz"] / data["race"]["opponent_rate_hz"]
+    if data["race"]["opponents"] and abs(ratio - round(ratio)) > 1e-9:
+        raise ValueError("race.opponent_rate_hz must divide control.odometry_rate_hz")
+
+
 CHECKS: tuple[Callable[[Settings], None], ...] = (
     sensor_checks.check_gps_dropout,
     check_wind,
@@ -265,6 +272,7 @@ CHECKS: tuple[Callable[[Settings], None], ...] = (
     sensor_checks.check_imu,
     sensor_checks.check_lidar_returns,
     check_mission,
+    check_race,
     check_health,
     check_lockstep_barrier,
     check_algorithms,

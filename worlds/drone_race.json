@@ -1,0 +1,16 @@
+{
+  "obstacles": [],
+  "race": {
+    "gates": [
+      {"position_m": [12, 0, 2.0], "yaw_deg": 0, "width_m": 4.0, "height_m": 3.0},
+      {"position_m": [26, -4, 2.5], "yaw_deg": 0, "width_m": 4.0, "height_m": 3.0},
+      {"position_m": [37, 8, 3.5], "yaw_deg": 90, "width_m": 4.0, "height_m": 3.0},
+      {"position_m": [26, 23, 2.2], "yaw_deg": 180, "width_m": 4.0, "height_m": 3.0},
+      {"position_m": [10, 18, 3.0], "yaw_deg": 180, "width_m": 4.0, "height_m": 3.0},
+      {"position_m": [-6, 24, 2.0], "yaw_deg": 180, "width_m": 4.0, "height_m": 3.0},
+      {"position_m": [-20, 13, 3.5], "yaw_deg": 270, "width_m": 4.0, "height_m": 3.0},
+      {"position_m": [-10, 0, 2.0], "yaw_deg": 0, "width_m": 4.0, "height_m": 3.0}
+    ],
+    "grid_m": [[0, 1.5, 1.5], [0, -1.5, 1.5], [-2, 3, 1.5], [-2, -3, 1.5], [-4, 1.5, 1.5], [-4, -1.5, 1.5]]
+  }
+}

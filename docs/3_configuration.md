@@ -42,6 +42,7 @@ end. The values are plausible, but not measured on real hardware.
 | Make each run slightly different | [Randomization](#model-mismatch-and-randomization) |
 | Control rates and delays | [4 Control](4_control.md#controller-timing-and-latency) |
 | Which algorithm runs, the mission, or sensor delays | [7 Experiments](7_experiments.md) |
+| Opponents and laps of a drone race | [Drone race](2_simulation.md#drone-race) |
 | A rover, car, or tractor | [8 Ground vehicles](8_ground_vehicles.md#configuration) |
 
 ## Combining files
@@ -169,6 +170,7 @@ motor faults).
 | `motors` | Thrust coefficient (N·s²); reaction moment ratio (m); max motor speed (rad/s); per-rotor max thrust (N); rise/fall time constants (s); rotor drag and rolling moment coefficients; per-rotor thrust and moment scale factors |
 | `randomization` | Per-run differences between the simulated and the nominal vehicle ([Model mismatch](#model-mismatch-and-randomization)) |
 | `algorithms`, `sensor_timing`, `mission` | Plug-ins, sensor delivery timing, reference missions ([7 Experiments](7_experiments.md)) |
+| `race` | Drone race: laps and opponents ([2 Simulation](2_simulation.md#drone-race)) |
 | `health` | Run health verdict thresholds: tilt, impact speed, ground margin, saturation, drops (evaluation only; [7 Experiments](7_experiments.md#run-health-verdict-health)) |
 | `sensors` | IMU, GPS, barometer, magnetometer, rangefinder, optical flow, battery monitor, contacts, camera, lidar (2D or 3D): enablement, rate (Hz), mount (except contacts), errors; camera resolution/FOV/clipping; lidar samples/ranges; GPS dropout and error model; IMU vibration and error model; barometer native noise and error model |
 | `controller` | Python thrust-mode position, velocity, attitude, angular-rate gains; acceleration limit; max position-setpoint error; min commanded altitude |

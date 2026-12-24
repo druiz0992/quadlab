@@ -43,6 +43,14 @@ robotlab --robot car --keyboard --headless --scene worlds/race_circuit.json \
   --config configs/scenarios/race_opponents.json --output outputs/race
 ```
 
+**Race a drone** through gates against three others. The race starts when you
+fly forward:
+
+```bash
+robotlab --keyboard --headless --scene worlds/drone_race.json \
+  --drone configs/scenarios/drone_race.json --output outputs/drone-race
+```
+
 **Watch a recording** again:
 
 ```bash
