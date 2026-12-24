@@ -9,17 +9,15 @@ stops Gazebo completely (see ``simulation/gazebo/process.py``) and cannot be
 interrupted half-way by a second Ctrl-C or SIGTERM.
 """
 
-import os
 from pathlib import Path
 from queue import Empty, Queue
 import time
 from typing import Any
-import uuid
 
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from ...simulation.gazebo.environment import gazebo_environment
+from ...simulation.gazebo.environment import gazebo_environment, isolate_transport
 from ...simulation.gazebo.process import GazeboProcess
 from ..common.interrupts import shielded
 
@@ -36,8 +34,7 @@ class CalibrationSession:
         from gz.msgs10.pose_pb2 import Pose
         from gz.transport13 import Node
 
-        os.environ["GZ_PARTITION"] = "robotlab_calibration_" + uuid.uuid4().hex
-        os.environ.setdefault("GZ_IP", "127.0.0.1")
+        isolate_transport("robotlab_calibration")
         self._pose_type, self._boolean = Pose, Boolean
         self.node = Node()
         self.messages: Queue = Queue()

@@ -119,6 +119,9 @@ def gz_sim_command(
     return command
 
 
+# Lockstep periods in a row without a due sample before the run fails.
+MAX_CONSECUTIVE_TIMEOUTS = 3
+
 # Processing order of messages with equal timestamps: measurements first,
 # truth odometry last, so data stamped T is available to control at T.
 KIND_PRIORITY = {
@@ -199,7 +202,9 @@ class LockstepOrderer:
     contacts) are ordered but not waited for. If a scheduled sample does
     not arrive within ``wait_timeout_s`` (wall), the period is released
     anyway and counted in ``barrier_timeouts`` (determinism is then not
-    guaranteed for that period). Streams in ``publisher_kinds`` come from
+    guaranteed for that period). After ``MAX_CONSECUTIVE_TIMEOUTS`` such
+    periods in a row ``get`` raises RuntimeError: the connection to that
+    sensor is missing, and every period would wait again. Streams in ``publisher_kinds`` come from
     an OdometryPublisher and follow ``publisher_stamp_ns`` instead of the
     sensor schedule. ``get`` has the ``MessageIngress.get`` contract.
 
@@ -239,6 +244,7 @@ class LockstepOrderer:
         self.duplicates: Counter = Counter()
         self.barrier_timeouts = 0
         self.timeout_streams: Counter = Counter()
+        self._consecutive_timeouts = 0
 
     @property
     def dropped(self) -> Counter:
@@ -301,6 +307,19 @@ class LockstepOrderer:
         )
         return schedule(period_ns, self._step_ns, barrier_ns)
 
+    def _count_timeout(self, missing: list[str]) -> None:
+        """Count a period released without its samples; give up if they
+        keep missing."""
+        self.barrier_timeouts += 1
+        self.timeout_streams.update(missing)
+        self._consecutive_timeouts += 1
+        if self._consecutive_timeouts >= MAX_CONSECUTIVE_TIMEOUTS:
+            raise RuntimeError(
+                f"No messages from Gazebo for {', '.join(sorted(missing))} in "
+                f"{self._consecutive_timeouts} periods in a row "
+                f"({self._wait_timeout_s:g} s each); the connection is missing"
+            )
+
     def _release_if_complete(self) -> None:
         if not self._barriers:
             return
@@ -309,8 +328,9 @@ class LockstepOrderer:
         if missing:
             if self._clock() - arrived_at < self._wait_timeout_s:
                 return
-            self.barrier_timeouts += 1
-            self.timeout_streams.update(missing)
+            self._count_timeout(missing)
+        else:
+            self._consecutive_timeouts = 0
         self._barriers.popleft()
         due = sorted(item for item in self._buffer if item[0] <= barrier_ns)
         self._buffer = [item for item in self._buffer if item[0] > barrier_ns]

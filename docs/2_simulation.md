@@ -52,7 +52,8 @@ or uses the saved world.
   before loading transport or Rerun.
 - **Edit** opens a paused Gazebo world without a mission or recorder.
 - **Mission** subscribes to Gazebo transport, creates the recorder, and
-  launches Gazebo as a child process in a per-run transport partition, so
+  launches Gazebo as a child process with its own transport partition and
+  discovery ports (`simulation/gazebo/environment.py`), so
   concurrent local runs cannot exchange messages.
 
 Transport callbacks only enqueue messages into a bounded queue (4,000
@@ -262,7 +263,8 @@ flying are disabled, because Gazebo cannot advance while Python stalls.
 `summary.json` field `lockstep` reports bursts, steps per burst, lost
 replies, and resends; `message_ordering` reports dropped duplicates and
 `barrier_timeouts` (periods released after 5 s without a scheduled sample;
-determinism is then not guaranteed, and the health verdict warns). Rendered sensors keep their full frame count.
+determinism is then not guaranteed, and the health verdict warns). Three such
+periods in a row end the run with an error that names the silent sensor. Rendered sensors keep their full frame count.
 
 ## Sensors
 

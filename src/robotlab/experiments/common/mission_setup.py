@@ -12,16 +12,15 @@ A Gazebo mission runs in this order; each robot adds its own parts:
 """
 
 from collections.abc import Callable
-import os
 from pathlib import Path
 from typing import Any, Protocol
-import uuid
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy.spatial.transform import Rotation
 
 from ...simulation.gazebo.config import DroneConfig
+from ...simulation.gazebo.environment import isolate_transport
 from ...simulation.gazebo.stepping import TrackedNode
 from ...simulation.gazebo.world import world_elevation_m
 from ...simulation.powertrain import Powertrain
@@ -72,15 +71,13 @@ def require_simulator() -> None:
 def private_node() -> TrackedNode:
     """A Gazebo connection that only this run can see.
 
-    Each run gets its own partition name, so two runs on one computer do not
-    receive each other's messages. The Gazebo process started later inherits
-    the name through the environment. The node remembers its publishers:
+    Runs on one computer do not receive each other's messages
+    (``isolate_transport``). The node remembers its publishers:
     lockstep waits until Gazebo listens to all of them.
     """
     from gz.transport13 import Node
 
-    os.environ["GZ_PARTITION"] = "robotlab_" + uuid.uuid4().hex
-    os.environ.setdefault("GZ_IP", "127.0.0.1")
+    isolate_transport()
     return TrackedNode(Node())
 
 

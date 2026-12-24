@@ -669,7 +669,9 @@ How runs are built and executed:
   new seed keys never changes existing ones (stable baselines).
 - Runs are separate `robotlab` processes, `parallel` at a time, each with a
   fresh output directory (non-empty ones are refused) and a private Gazebo
-  transport partition.
+  transport partition and discovery ports. Example on 8 cores: twelve 40 s
+  flights take 144 s one at a time, 72 s with 3 at once, and 54 s with 6;
+  more than 6 gains little.
 - Ctrl-C or SIGTERM stops the batch: no further runs start, running ones are
   sent SIGTERM and save their results (marked `interrupted`), any still
   running after 60 s are killed, and `robotlab-batch` exits with 130

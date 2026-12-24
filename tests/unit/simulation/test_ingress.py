@@ -158,6 +158,26 @@ def test_missing_sample_times_out_and_is_counted():
     assert source.summary()["timeout_streams"] == {"gps": 1}
 
 
+def test_sensor_that_stays_silent_ends_the_run():
+    """Waiting at every period would look like a frozen run."""
+    ingress, source = orderer({"gps": 20e6, "imu": 20e6}, wait_timeout_s=0.01)
+    for stamp in (20_000_000, 40_000_000, 60_000_000):
+        ingress.callback("imu")(msg(stamp, "i"))
+        ingress.callback("odometry")(msg(stamp, "o"))
+    with pytest.raises(RuntimeError, match="No messages from Gazebo for gps in 3"):
+        drain(source)
+
+
+def test_late_samples_now_and_then_do_not_end_the_run():
+    ingress, source = orderer({"gps": 20e6}, wait_timeout_s=0.01)
+    for period in range(1, 9):
+        if period % 3 == 0:
+            ingress.callback("gps")(msg(period * 20_000_000, "g"))
+        ingress.callback("odometry")(msg(period * 20_000_000, "o"))
+        drain(source)
+    assert source.barrier_timeouts == 6
+
+
 # Start-up subscriber barrier -----------------------------------------------------
 
 from robotlab.simulation.gazebo.stepping import TrackedNode, wait_for_subscribers
