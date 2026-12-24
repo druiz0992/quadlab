@@ -39,6 +39,7 @@ from ...simulation.gazebo.environment import gazebo_environment
 from ...simulation.gazebo.messages import timestamp, timestamp_ns, vector
 from ...simulation.gazebo.process import GazeboProcess
 from ...simulation.gazebo.stepping import wait_for_subscribers
+from ..common.gazebo_helpers import reported_shutdown_step
 from ..common.interrupts import shielded
 from .keyboard_flight import apply_keyboard_effects
 from ..common.loop_timing import LoopTiming
@@ -335,7 +336,7 @@ class MissionLoop:
         """Stop the motors, end Gazebo, and flush workers (never raises on stop)."""
         parts = self.parts
         # Publication failure must not prevent owned-process cleanup.
-        try:
+        with reported_shutdown_step("stop the motors"):
             if self.thrust_control is not None:
                 self.thrust_control.close()
             elif parts.actuator is not None:
@@ -344,13 +345,9 @@ class MissionLoop:
                 from gz.msgs10.twist_pb2 import Twist
 
                 _started(parts.publisher, "velocity publisher").publish(Twist())
-        except Exception:
-            pass
         if self.stepper is not None:
-            try:
+            with reported_shutdown_step("release the lockstep barrier"):
                 self.stepper.release()  # a held world must be free to exit
-            except Exception:
-                pass
         if self.process is not None:
             self.process.stop(GAZEBO_STOP_TIMEOUT_WALL_S)
         if self.thrust_control is not None:

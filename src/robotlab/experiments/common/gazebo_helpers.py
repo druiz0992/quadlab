@@ -5,6 +5,8 @@ availability check, paused world editing, and the printed health summary
 (also used by MuJoCo bipeds).
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 import shutil
 from typing import TYPE_CHECKING, Any
 
@@ -58,6 +60,16 @@ def edit_world(world) -> None:
         process.stop()
     if code != 0:
         raise RuntimeError(f"Gazebo exited with status {code}")
+
+
+@contextmanager
+def reported_shutdown_step(step: str) -> Iterator[None]:
+    """Print a warning when a clean-up ``step`` fails instead of raising, so
+    the remaining steps (stopping Gazebo, writing results) still run."""
+    try:
+        yield
+    except Exception as error:
+        print(f"Warning: shutdown: could not {step}: {error!r}")
 
 
 def print_health(health: dict) -> None:

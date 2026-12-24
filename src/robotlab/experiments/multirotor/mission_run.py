@@ -1,8 +1,8 @@
 """Compose Gazebo transport, waypoint control, and recording for one drone mission."""
 
-from dataclasses import dataclass
+from collections.abc import Callable
 import os
-import shutil
+from typing import TYPE_CHECKING, Any
 import uuid
 
 import numpy as np
@@ -22,8 +22,7 @@ from ..common.sensor_pipeline import SensorPipeline, TruthSnapshot
 from .vehicle_forces import ExternalForces
 from .keyboard_flight import keyboard_effects
 from .mission_loop import MissionLoop, MissionParts
-from ...simulation.gazebo.config import sample_timing_warnings
-from ...simulation.gazebo.process import GazeboProcess
+from ...simulation.gazebo.config import DroneConfig, sample_timing_warnings
 from ...simulation.gazebo.stepping import TrackedNode
 from ...simulation.gazebo.plugins import lockstep_barrier
 from ...simulation.gazebo.ingress import (
@@ -42,7 +41,6 @@ from ...simulation.moving_obstacles import MovingObstacleCommands
 from ...simulation.gazebo.payload import PayloadControl, Winch
 from ...simulation.powertrain import Powertrain
 from ...simulation.esc import EscModel
-from ...simulation.gazebo.environment import gazebo_environment
 from ..common.gazebo_helpers import (
     edit_world,
     print_health,
@@ -51,14 +49,22 @@ from ..common.gazebo_helpers import (
     step_ns,
 )
 
+if TYPE_CHECKING:  # run.py imports this module
+    from ..run import GazeboConfig
 
-def _ground_height(settings, terrain):
+
+def _ground_height(settings: dict[str, Any], terrain: Any | None) -> float:
     """Ground height (m) under the configured spawn x, y."""
     x, y, _ = settings["simulation"]["spawn_position_m"]
     return 0.0 if terrain is None else float(terrain.height(x, y))
 
 
-def fly(args, config, open_keyboard, command_source):
+def fly(
+    args: "GazeboConfig",
+    config: DroneConfig,
+    open_keyboard: Callable[[], Any] | None,
+    command_source: Callable[[float], Any] | None,
+) -> dict[str, Any] | None:
     """Generate, edit, or fly one drone mission with the loaded ``config``
     (dispatched from run.py); returns ``summary.json``, or None for
     ``--generate-only`` and ``--edit``."""
@@ -83,13 +89,13 @@ def fly(args, config, open_keyboard, command_source):
     )
     if args.generate_only:
         print(world)
-        return
+        return None
     if args.edit:
         if args.headless:
             raise ValueError("--edit needs a desktop window; omit --headless")
         require_gz()
         edit_world(world)
-        return
+        return None
 
     # Reject mode conflicts before checking for Gazebo or opening windows
     # (the keyboard window, and the recorder's Rerun viewer).
@@ -405,3 +411,4 @@ def fly(args, config, open_keyboard, command_source):
     print(f"Results: {output}")
     print(f"Messages: {dict(counts)}; contact samples: {len(loop.collisions)}")
     print_health(summary["health"])
+    return summary

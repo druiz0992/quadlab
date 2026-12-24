@@ -47,6 +47,7 @@ from ...simulation.gazebo.messages import timestamp, timestamp_ns, vector
 from ...simulation.gazebo.process import GazeboProcess
 from ...simulation.gazebo.stepping import wait_for_subscribers
 from ...simulation.wheeled.model import ChassisState
+from ..common.gazebo_helpers import reported_shutdown_step
 from ..common.interrupts import shielded
 from ..common.loop_timing import LoopTiming
 from .opponents import latest_states
@@ -213,15 +214,11 @@ class WheeledMissionLoop:
 
     def _shutdown(self) -> None:
         """Clear the wrench, release the barrier, stop Gazebo (never raises)."""
-        try:
+        with reported_shutdown_step("clear the wheel wrench"):
             self.parts.wrench.clear()
-        except Exception:
-            pass
         if self.stepper is not None:
-            try:
+            with reported_shutdown_step("release the lockstep barrier"):
                 self.stepper.release()
-            except Exception:
-                pass
         if self.process is not None:
             self.process.stop(GAZEBO_STOP_TIMEOUT_WALL_S)
         if self.parts.stack.bus is not None:
