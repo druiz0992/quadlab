@@ -78,7 +78,7 @@ STEP_REPLY_TIMEOUT_MS = 1
 @dataclass(frozen=True)
 class WheeledParts:
     """Everything the running mission uses, built before Gazebo starts
-    (see wheeled_run.py). Optional parts are None when not configured."""
+    (see wheeled_parts.py). Optional parts are None when not configured."""
 
     args: Any
     config: Any

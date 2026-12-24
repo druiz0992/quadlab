@@ -40,7 +40,11 @@ measured values.
 ## Mission lifecycle
 
 `cli.gazebo` builds a `GazeboConfig` and calls `experiments.run.run`, which
-picks the robot; a drone mission is `experiments/multirotor/mission_run.py`. It
+picks the robot. A drone mission is `experiments/multirotor/mission_run.py`: it
+lists the steps, and `mission_parts.py` beside it builds each part (sensors,
+motors, payload, your algorithms, scoring). To add a part, write one small
+`_build_...` function there and add its result to `MissionParts`. Wheeled robots
+follow the same layout (`wheeled_run.py`, `wheeled_parts.py`). The mission
 loads the JSON scene (also when `--world` is given) and either generates SDF
 or uses the saved world.
 

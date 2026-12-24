@@ -127,7 +127,7 @@ document and update the status below.
 | Deterministic contacts in lockstep (the `moving.json` collision diverges between identical runs from the contact on) | Proposed (found 2026-10-22) |
 | Batched telemetry/command JSONL writes | Dropped (measured 2026-10-22): JSON serialization and writes cost about 0.09 ms per 250 Hz tick and Python already buffers the files; batching would save about 1 %. The lockstep thrust heartbeat costs 0.05 ms per tick (a cProfile figure of 1.9 ms was an artifact around Gazebo's C++ transport calls). Message handling averages 1.1 ms in lockstep |
 | Typed `MissionParts` (about 40 `Any` fields hide the mission wiring from mypy) | Proposed (review 2026-10-22) |
-| Split the drone mission set-up in `experiments/multirotor/mission_run.py` into smaller parts | Proposed (review 2026-10-22; the settings module was split 2026-12-24) |
+| Split the drone mission set-up in `experiments/multirotor/mission_run.py` into smaller parts | Implemented 2026-12-24: `mission_run.py` lists the steps and `mission_parts.py` builds the parts; the same for wheeled robots (`wheeled_parts.py`, `opponent_parts.py`). Shared steps are in `experiments/common/mission_setup.py` |
 | Short "Sensors and noise assumptions" section for plug-in authors, and an optional per-sensor `datasheet` (`context.sensors[kind].datasheet`) with a covariance helper | Proposed (review 2026-10-22; datasheet is a schema addition, needs approval) |
 | Generated API reference for the plug-in contract (context, samples, protocols) | Proposed (review 2026-10-22) |
 

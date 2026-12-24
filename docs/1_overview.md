@@ -133,13 +133,17 @@ src/robotlab/
 │   │                       #   estimators), estimator_benchmark.py (scenario benchmark)
 │   ├── common/             # Shared by several robots: run_setup.py (option checks, world),
 │   │                       #   sensor_pipeline.py (error/fault models → recording → bus),
+│   │                       #   mission_setup.py (steps and parts all Gazebo missions share),
 │   │                       #   gazebo_helpers.py, mission.py (reference clock),
 │   │                       #   schedule.py, loop_timing.py, interrupts.py, exit_reason.py
-│   ├── multirotor/         # Drone missions: mission_run.py (composition), mission_loop.py,
+│   ├── multirotor/         # Drone missions: mission_run.py (the steps), mission_parts.py
+│   │                       #   (builds each part), mission_loop.py (runs them),
 │   │                       #   rotor_mission.py, rotor_loop.py, takeoff.py, failsafe.py,
 │   │                       #   vehicle_forces.py, run_summary.py, keyboard_flight.py,
 │   │                       #   effect_toggles.py, flying_object.py
-│   ├── wheeled/            # Rover/car/tractor: wheeled_run.py, wheeled_mission.py,
+│   ├── wheeled/            # Rover/car/tractor: wheeled_run.py (the steps), wheeled_parts.py
+│   │                       #   and opponent_parts.py (build each part), controllers.py
+│   │                       #   (choice of controller), wheeled_mission.py (runs them),
 │   │                       #   wheeled_summary.py, opponents.py, trailer.py
 │   ├── biped/              # MuJoCo bipeds: biped_run.py, biped_loop.py, biped_keyboard.py
 │   └── calibration/        # robotlab-imucal / robotlab-magcal procedures and their session
