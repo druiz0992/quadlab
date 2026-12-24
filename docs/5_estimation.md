@@ -157,6 +157,43 @@ meaning: `attitude` is a small rotation in the robot's axes, `yaw` is a turn
 around the vertical, and biases are in the robot's axes.
 `estimated_state(P, ...)` then builds the result for `state()`.
 
+## Late readings
+
+Real sensors are late. **Example:** a GPS fix measured at 1.00 s arrives at
+1.12 s. Meanwhile your filter has used the IMU up to 1.12 s. Using the old
+fix as if it were new would pull the estimate back to where the drone *was*.
+
+RobotLab solves this for every filter, so yours needs no extra code:
+
+1. It keeps copies of your filter from the last half second.
+2. When a late reading arrives, it takes the copy from just before 1.00 s.
+3. It gives that copy the fix, and then all the later readings again.
+
+The result is the same as if the fix had been on time. Between 1.00 s and
+1.12 s the estimate simply did not know about the fix yet.
+
+| Option in `estimator_options` | Default | Meaning |
+| --- | --- | --- |
+| `max_late_s` | 0.5 | How late a reading may be. 0 turns this off |
+
+- Later measurements are dropped and counted in `rejected_timing`. An IMU reading
+  that late stops the run, because the filter can't work without it.
+- Your filter must be copyable (`copy.deepcopy`). Normal Python and NumPy values
+  are. An open file is not; then you get a clear error.
+- Your `predict` and `update` methods run more than once for the same reading. Keep
+  everything that they change inside the filter object, not in global variables.
+- An estimator that handles its own samples, like the `ComplementaryEstimator`
+  example, does not get this help.
+
+**Measured:** a 20 s circle on the EKF with `configs/sensors/noisy.json` and
+`configs/scenarios/realistic_delays.json`, in lockstep:
+
+| | Fixes used | Position error of the estimate |
+| --- | --- | --- |
+| No delays | 200 | 0.36 m |
+| Realistic delays | 198 | 0.38 m |
+| Realistic delays, `max_late_s: 0` | 0 | 4.5 m, and the drone touched the ground |
+
 ## Smoothing sensor readings
 
 The word "filter" has two meanings:
@@ -293,8 +330,6 @@ wrong thing.
 - **Remove slowly drifting GPS error.** The filter expects a new, independent
   error at each fix. Real GPS errors stay similar for a minute or so, and no
   filter can see that with these sensors alone.
-- **Use late measurements.** It can't go back in time. A fix that arrives after
-  a newer IMU reading is dropped and counted in `rejected_timing.gps`.
 - **Recover from being wrong.** It has no fault detection and does not restart.
 
 ### Measured behaviour
@@ -337,6 +372,7 @@ sensor bus (imu, gps, ...)
 | --- | --- |
 | `estimation/filter/node.py` | Calls your filter in the right order and at the right times |
 | `estimation/filter/measurements.py` | Converts readings: sensor mounts, GPS to metres, wheel geometry |
+| `estimation/filter/history.py` | Remembers the last half second, for late readings |
 | `estimation/filter/estimator.py` | The `filter` option: connects a filter to a run |
 | `estimation/gps_imu_ekf/ekf.py` | The built-in EKF, and nothing else |
 | `estimation/smoothing.py` | Runs the smoothing filters |
@@ -364,7 +400,7 @@ attitude, biases, and covariance. Parts that your filter does not estimate are
 | Entry | Meaning |
 | --- | --- |
 | `updates`, `outliers` | Corrections accepted and rejected, per sensor. **Many outliers are a warning sign** |
-| `rejected_timing` | Measurements dropped because they came too late |
+| `rejected_timing` | Measurements dropped: more than `max_late_s` late, or older than the first IMU reading |
 | `initialized_s` | When the first measurement of a sensor set the state |
 | `filter_summary` | What your own `summary()` returned |
 

@@ -12,6 +12,7 @@ from this page.
 | --- | --- |
 | Long drone flights with body drag or wings get slower and slower | Gazebo keeps every force message it ever received. Wheeled robots avoid this by sending one-step impulses; drones should do the same |
 | The built-in EKF can get lost after a GPS jump and does not recover ([example](5_estimation.md#measured-behaviour)) | Needs a way to notice and restart. Found with the fault tests |
+| The built-in EKF gets lost when the GPS suddenly becomes much more precise | With `gps_rtk_dual_antenna.json` and `noisy.json` it rejects about half of the fixes and is off by metres, also without delays. Found 2026-12-24 |
 | The built-in EKF is too sure of itself when the GPS error drifts slowly | It would need to estimate the GPS error too. Found 2026-10-22 |
 | Collisions are not exactly repeatable, even in lockstep | Two identical runs differ from the moment of contact. Found 2026-10-22 |
 | Gazebo's own sensor noise is different on every run | It has no seed. The Python error models do have one ([noise](3_configuration.md#sensor-noise-and-bias)) |

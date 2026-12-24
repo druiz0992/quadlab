@@ -266,6 +266,27 @@ class AlgorithmRunner:
         return self._last_estimate
 
 
+class AgeStatistics:
+    """Mean and largest age of the data the controller used."""
+
+    def __init__(self) -> None:
+        self.count = 0
+        self.max_ms = 0.0
+        self._sum_ms = 0.0
+
+    def add(self, age_ns: int) -> None:
+        age_ms = age_ns * 1e-6
+        self.count += 1
+        self.max_ms = max(self.max_ms, age_ms)
+        self._sum_ms += age_ms
+
+    def summary(self) -> dict[str, float] | None:
+        """``mean`` and ``max`` in ms; None before the first use."""
+        if self.count == 0:
+            return None
+        return dict(mean=self._sum_ms / self.count, max=self.max_ms)
+
+
 class EstimateStateSource:
     """Controller state from the estimator (see module docs)."""
 
@@ -284,7 +305,9 @@ class EstimateStateSource:
         self._max_age_ns = round(max_age_s * 1e9)
         self._gyro_body: NDArray[np.float64] | None = None
         self._airspeed: float | None = None
-        self.max_age_ms = 0.0
+        self._gyro_time_ns = 0
+        self.estimate_age = AgeStatistics()
+        self.gyro_age = AgeStatistics()
 
     def on_delivered(self, kind: str, sample: Sample) -> None:
         """Keep the newest gyro and airspeed readings, smoothed if configured."""
@@ -297,6 +320,7 @@ class EstimateStateSource:
             return  # thrown away: keep the previous reading
         sample = smoothed
         if kind == "imu":
+            self._gyro_time_ns = sample.sim_time_ns
             self._gyro_body = self._imu_rotation.apply(
                 sample.payload.best_angular_rate_rad_s
             )
@@ -314,7 +338,9 @@ class EstimateStateSource:
         if estimate is None or (self._gyro_body is None and "body_rates" in self.parts):
             return None
         age = now_ns - estimate.sim_time_ns
-        self.max_age_ms = max(self.max_age_ms, age * 1e-6)
+        self.estimate_age.add(age)
+        if "body_rates" in self.parts:
+            self.gyro_age.add(now_ns - self._gyro_time_ns)
         if age > self._max_age_ns:
             raise StaleEstimate(
                 f"Estimate is {age * 1e-6:.1f} ms old at a control tick "

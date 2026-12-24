@@ -16,8 +16,9 @@ ValueError when the driving stream is disabled or no enabled stream can
 correct it. Mounts, wheel geometry, and the ENU origin come from the
 context. The remaining options are the measurement converter's
 (``CONVERTER_DEFAULTS``, measurements.py), ``max_driver_interval_s``
-(longest gap between driving samples, default 0.1 s), and ``name`` (output
-stream and debug prefix, default ``filter``).
+(longest gap between driving samples, default 0.1 s), ``max_late_s`` (how
+late a reading may arrive and still be used, default 0.5 s, see node.py), and
+``name`` (output stream and debug prefix, default ``filter``).
 
 Debug channel (``context.log``): ``<name>/<kind>`` = NIS and accepted (1/0)
 for every innovation, and ``<name>/bias`` = accelerometer (m/s²) and gyro
@@ -32,7 +33,12 @@ from ...core.loading import load_object
 from ...core.measurements import EstimatedState, Sample
 from ..interface import Innovation
 from .measurements import CONVERTER_DEFAULTS
-from .node import DEFAULT_MAX_DRIVER_INTERVAL_S, FilterNode, MeasurementOutcome
+from .node import (
+    DEFAULT_MAX_DRIVER_INTERVAL_S,
+    DEFAULT_MAX_LATE_S,
+    FilterNode,
+    MeasurementOutcome,
+)
 from .protocol import (
     RecursiveFilter,
     corrects_itself,
@@ -40,7 +46,13 @@ from .protocol import (
     update_kinds,
 )
 
-ESTIMATOR_KEYS = {"filter", "filter_options", "name", "max_driver_interval_s"}
+ESTIMATOR_KEYS = {
+    "filter",
+    "filter_options",
+    "name",
+    "max_driver_interval_s",
+    "max_late_s",
+}
 
 
 class FilterEstimator:
@@ -69,6 +81,7 @@ class FilterEstimator:
             max_driver_interval_s=float(
                 options.get("max_driver_interval_s", DEFAULT_MAX_DRIVER_INTERVAL_S)
             ),
+            max_late_s=float(options.get("max_late_s", DEFAULT_MAX_LATE_S)),
             updates=kinds,
         )
         self._latest: Sample[EstimatedState] | None = None
@@ -112,7 +125,7 @@ class FilterEstimator:
         if state.accel_bias_mps2 is not None and state.gyro_bias_rad_s is not None:
             self._log(
                 f"{self.name}/bias",
-                sim_time_ns,
+                outcome.estimate.sim_time_ns,
                 [*state.accel_bias_mps2, *state.gyro_bias_rad_s],
                 ["accel_x", "accel_y", "accel_z", "gyro_x", "gyro_y", "gyro_z"],
             )

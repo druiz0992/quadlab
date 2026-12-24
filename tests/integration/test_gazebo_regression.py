@@ -255,6 +255,26 @@ def test_ekf_in_the_loop_tracks_like_truth_control(tmp_path):
     assert truth["health"]["verdict"] == "ok"
 
 
+def test_ekf_flies_on_realistically_late_sensors(tmp_path):
+    """Every GPS fix comes about 0.12 s late, and the EKF uses them all."""
+    layers = [
+        "configs/missions/square.json",
+        "configs/algorithms/ekf_in_the_loop.json",
+        "configs/scenarios/realistic_delays.json",
+    ]
+    (summary,) = fly_concurrently([(tmp_path / "late", layers, 12)])
+    algorithms = summary["algorithms"]
+    estimator = algorithms["estimator_summary"]
+    assert summary["sensor_bus"]["late_samples"] > 100
+    assert estimator["rejected_timing"]["gps"] == 0
+    assert estimator["updates"]["gps"] > 100
+    # Verified 2026-12-24: IMU 1 ms late and every 5 ms, control every 4 ms.
+    for age in (algorithms["estimate_age_ms"], algorithms["gyro_age_ms"]):
+        assert age == pytest.approx(dict(mean=3.6, max=6.0), abs=0.05)
+    assert summary["metrics"]["estimation"]["errors"]["position_m"]["rmse"] < 0.01
+    assert summary["health"]["verdict"] == "ok"
+
+
 def test_observers_leave_the_primary_unchanged(tmp_path):
     """Observer estimators run beside the EKF on the same deliveries: the
     EKF's outputs are byte-identical to a run without them."""

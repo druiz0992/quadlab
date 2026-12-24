@@ -337,8 +337,14 @@ late. It still has the time at which it was measured, so your filter can tell.
 
 - With different delays, readings of different sensors arrive out of order. `late_samples` in
   `summary.json.sensor_bus` counts them.
-- `reorder_window_s` (4 ms) sorts readings that arrive almost together. `seed` sets the random
-  part of the delay.
+- `seed` sets the random part of the delay.
+- `reorder_window_s` (0) makes *every* reading wait this long, to sort readings that arrive
+  almost together. You rarely need it: the `filter` estimator
+  [sorts late readings itself](5_estimation.md#late-readings).
+  *Migration (2026-12-24):* the default was 0.004 s, a hidden delay of at least 4 ms. Set 0.004 to
+  get it back.
+- `configs/scenarios/realistic_delays.json` has plausible delays for every part of a drone
+  ([how old is the data?](4_control.md#how-old-is-the-data)).
 - Camera pictures have the time of the picture, and arrive after `sensors.camera.latency_s`.
 
 ## Reference missions (`mission`)

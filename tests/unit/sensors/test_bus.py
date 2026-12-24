@@ -79,3 +79,11 @@ def test_disabled_streams_are_ignored_and_unknown_channels_fail():
         assert np.allclose(
             reader.next(timeout_wall_s=0).payload.specific_force_mps2, [0, 0, 9.81]
         )
+
+
+def test_every_stream_of_a_gazebo_robot_has_delay_settings():
+    from robotlab.sensors.bus import STREAMS
+    from robotlab.simulation.gazebo.config import DEFAULTS
+
+    streams = set(STREAMS) - {"joint_encoders"}  # bipeds have their own settings
+    assert streams <= set(DEFAULTS["sensor_timing"])

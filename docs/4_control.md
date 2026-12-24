@@ -210,6 +210,43 @@ Details:
   exact timing.
 - The code is `control/timing.py` and `experiments/multirotor/rotor_loop.py`.
 
+### How old is the data?
+
+A controller always acts on the past: a sensor measures, the reading travels,
+the filter computes, and the command travels to the motors. You can't remove
+this delay, but you should know it and choose it.
+
+**Every delay is 0 unless you set it.** For plausible delays everywhere, add
+`configs/scenarios/realistic_delays.json`:
+
+| Part | Delay | Setting |
+| --- | --- | --- |
+| IMU | 1 ms | `sensor_timing.imu` |
+| Barometer, compass, airspeed | 10 ms | `sensor_timing` |
+| Distance, optical flow | 20 ms | `sensor_timing` |
+| Camera | 30 ms | `sensors.camera.latency_s` |
+| Lidar | 50 ms | `sensor_timing.lidar` |
+| GPS | 120 ms | `sensor_timing.gps` |
+| Command | 4 ms | `control.command_latency_s` |
+
+The loops run at 250 and 50 Hz. These are typical values, not measurements of one
+real drone. The motors add their own delay (20 ms up and 30 ms down by default).
+
+When the controller flies on an estimate, `summary.json` tells how old its data was,
+under `algorithms`:
+
+| Entry | Meaning |
+| --- | --- |
+| `estimate_age_ms` | Age of the estimate: `mean` and `max` |
+| `gyro_age_ms` | Age of the gyro reading that gives the turn rates |
+
+**Example:** with `realistic_delays.json` both are 3.6 ms on average and 6 ms at
+most. The IMU's delay is only 1 ms. The rest is waiting: the IMU measures every
+5 ms, and the controller runs every 4 ms.
+
+`state_latency_s` comes on top of these ages. Leave it at 0 when you delay the
+sensors, or you count the same delay twice.
+
 ## Quadplane baseline autopilot
 
 `control/quadplane.py` (`QuadplaneController`) flies a complete mission with a

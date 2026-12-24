@@ -1,0 +1,22 @@
+{
+  "sensor_timing": {
+    "seed": 1,
+    "imu": {"latency_s": 0.001},
+    "gps": {"latency_s": 0.12, "jitter_s": 0.01},
+    "gps_heading": {"latency_s": 0.12, "jitter_s": 0.01},
+    "baro": {"latency_s": 0.01, "jitter_s": 0.002},
+    "magnetometer": {"latency_s": 0.01, "jitter_s": 0.002},
+    "airspeed": {"latency_s": 0.01, "jitter_s": 0.002},
+    "rangefinder": {"latency_s": 0.02, "jitter_s": 0.003},
+    "optical_flow": {"latency_s": 0.02, "jitter_s": 0.003},
+    "lidar": {"latency_s": 0.05, "jitter_s": 0.005}
+  },
+  "sensors": {"camera": {"latency_s": 0.03}},
+  "control": {
+    "odometry_rate_hz": 250,
+    "control_rate_hz": 250,
+    "position_rate_hz": 50,
+    "publish_on_send": true,
+    "command_latency_s": 0.004
+  }
+}

@@ -191,14 +191,23 @@ def algorithms_entry(settings: dict[str, Any], stack: Any) -> dict[str, Any]:
         controller=algorithms["controller"] or "manual",
         **_control_smoothing(stack),
         estimator_summary=estimator.summary() if estimator is not None else None,
-        max_estimate_age_ms=(
-            stack.estimate_source.max_age_ms if stack.estimate_source else None
-        ),
+        **_data_ages(stack.estimate_source),
         controller_summary=(
             controller.summary()
             if controller is not None and hasattr(controller, "summary")
             else None
         ),
+    )
+
+
+def _data_ages(source: Any) -> dict[str, Any]:
+    """How old the controller's data was; None when it flies on the truth."""
+    if source is None:
+        return dict(max_estimate_age_ms=None, estimate_age_ms=None, gyro_age_ms=None)
+    return dict(
+        max_estimate_age_ms=source.estimate_age.max_ms,
+        estimate_age_ms=source.estimate_age.summary(),
+        gyro_age_ms=source.gyro_age.summary(),
     )
 
 

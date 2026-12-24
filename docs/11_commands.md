@@ -124,6 +124,15 @@ robotlab --headless --rerun --control-mode rotor-thrust \
   --drone configs/control/control_timing.json --duration 20 --output outputs/control-timing
 ```
 
+Fly on the EKF with noisy sensors and realistic delays everywhere:
+
+```bash
+robotlab --headless --rerun --control-mode rotor-thrust \
+  --drone configs/missions/circle.json --drone configs/algorithms/ekf_in_the_loop.json \
+  --drone configs/sensors/noisy.json --drone configs/scenarios/realistic_delays.json \
+  --duration 20 --output outputs/realistic-delays
+```
+
 ## Sensors
 
 3D lidar like the Livox Mid-360, with noise and lost points.

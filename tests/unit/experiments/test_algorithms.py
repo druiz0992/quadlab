@@ -138,6 +138,24 @@ def test_estimate_state_uses_rotated_gyro_minus_bias_and_detects_staleness():
         source.state(60 * MS, estimate_sample(0))
 
 
+def test_ages_of_the_estimate_and_gyro_are_measured():
+    source = EstimateStateSource((0, 0, 0, 1), max_age_s=0.05)
+    assert source.estimate_age.summary() is None and source.gyro_age.summary() is None
+    gyro = Sample(
+        "sensors/imu", 1, 0, 4 * MS, 1, "drone/imu", ImuReading([0, 0, 9.81], [0, 0, 0])
+    )
+    source.on_delivered("imu", gyro)
+    source.state(6 * MS, estimate_sample(0))
+    source.state(8 * MS, estimate_sample(4 * MS))
+    assert source.estimate_age.summary() == pytest.approx(dict(mean=5.0, max=6.0))
+    assert source.gyro_age.summary() == pytest.approx(dict(mean=3.0, max=4.0))
+    # A gyro reading that is not used has no age.
+    position_only = EstimateStateSource((0, 0, 0, 1), 0.05, ["position"])
+    truth = source.state(8 * MS, estimate_sample(4 * MS))
+    position_only.state(8 * MS, estimate_sample(4 * MS), truth)
+    assert position_only.gyro_age.summary() is None
+
+
 def test_config_validation_of_state_source(tmp_path):
     path = tmp_path / "estimate.json"
     path.write_text(json.dumps({"algorithms": {"control_state_source": "estimate"}}))

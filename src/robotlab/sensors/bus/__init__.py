@@ -21,7 +21,9 @@ delivered on another stream. Gazebo publishes topics on separate transport
 threads, so arrival can be slightly unordered even without modelled delay:
 ``reorder_window_s`` holds samples until the bus clock is that far past
 their delivery time, then releases them by delivery time, timestamp, and a
-fixed stream priority (IMU first). The window adds delivery delay only.
+fixed stream priority (IMU first). It is 0 by default, because it makes every
+reading that much later, also for the controller. The ``filter`` estimator
+sorts late readings itself; the window is for estimators that can't.
 """
 
 from collections.abc import Iterable, Mapping

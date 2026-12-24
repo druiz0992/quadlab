@@ -698,7 +698,7 @@ DEFAULTS: dict[str, Any] = {
     # Delivery of processed measurements to algorithms; see sensors/bus/__init__.py.
     "sensor_timing": {
         "seed": 0,
-        "reorder_window_s": 0.004,
+        "reorder_window_s": 0.0,
         "imu": stream_timing(),
         "gps": stream_timing(),
         "gps_heading": stream_timing(),
@@ -707,6 +707,7 @@ DEFAULTS: dict[str, Any] = {
         "rangefinder": stream_timing(),
         "optical_flow": stream_timing(),
         "battery_monitor": stream_timing(),
+        "airspeed": stream_timing(),
         "esc": stream_timing(),
         "lidar": stream_timing(),
         "camera": stream_timing(),

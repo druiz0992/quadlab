@@ -865,7 +865,7 @@
   },
   "sensor_timing": {
     "seed": 0,
-    "reorder_window_s": 0.004,
+    "reorder_window_s": 0.0,
     "imu": {
       "latency_s": 0.0,
       "jitter_s": 0.0,

@@ -11,16 +11,25 @@ estimate; the filter never sees streams, frames, or timestamps:
   time, then becomes the held reading. Intervals over
   ``max_driver_interval_s`` (default 0.1 s) are rejected (ValueError);
 - a measurement newer than the filter time first predicts with the held
-  reading up to its time (``allow_intermediate``, segmented propagation);
-  one at another time is counted in ``rejected_timing[kind]`` and dropped,
-  since there is no rewind and re-propagation. It is then converted and
-  passed to ``update_<kind>``;
+  reading up to its time (``allow_intermediate``, segmented propagation).
+  It is then passed to ``update_<kind>``;
+- a **late** reading (older than the filter time, driving or not) is put
+  where it belongs: the node goes back to a saved copy of the filter from
+  before it, and uses all later readings again (history.py). The result is
+  the same as if the reading had been on time. The filter needs no code for
+  this, but the node **replaces** ``node.filter`` with a copy, so read it from
+  there each time. Corrections that are used again are not reported again;
+- a measurement more than ``max_late_s`` (default 0.5 s) late, or older than
+  the first driving reading, is counted in ``rejected_timing[kind]`` and
+  dropped. A driving reading that late raises ValueError. 0 turns late
+  readings off, and then the filter is never copied;
 - an estimate is published after every driving sample and after every
   accepted correction or initialization, on ``estimates``, with the samples
   that produced it as parents. The node starts no threads; a lock
   serializes handlers.
 """
 
+import math
 import threading
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
@@ -35,12 +44,13 @@ from ...core.wheeled_vehicle import WheeledProperties
 from ...sensors.bus import STREAMS
 from ...sensors.bus.streams import Channel, Publisher
 from ..interface import Innovation
+from .history import Checkpoint, FilterHistory, Reading, StreamReference, copy_filter
 from .measurements import MeasurementConverter
 from .protocol import PREDICT_PREFIX, UPDATE_PREFIX, predict_kind, update_kinds
 
-StreamReference: TypeAlias = tuple[str, int]
 StreamIdentity: TypeAlias = tuple[str, int, int]
 DEFAULT_MAX_DRIVER_INTERVAL_S = 0.1
+DEFAULT_MAX_LATE_S = 0.5
 
 
 @dataclass(frozen=True)
@@ -67,8 +77,10 @@ class FilterNode:
     sensor descriptions (mounts); ``wheeled`` the context's wheeled vehicle
     (wheel geometry); ``converter_options`` the ``MeasurementConverter``
     options; ``updates`` limits the fused streams to these of the filter's
-    ``update_<kind>`` kinds (default: all). Raises ValueError for a filter without exactly one driving
-    stream (protocol.py) or a stream its converter cannot handle.
+    ``update_<kind>`` kinds (default: all). Without ``allow_intermediate`` a
+    measurement must have exactly the filter's time, so late readings are off
+    as well. Raises ValueError for a filter without exactly one driving stream
+    (protocol.py) or a stream its converter cannot handle.
     """
 
     def __init__(
@@ -84,12 +96,15 @@ class FilterNode:
         epoch: int = 0,
         allow_intermediate: bool = True,
         max_driver_interval_s: float = DEFAULT_MAX_DRIVER_INTERVAL_S,
+        max_late_s: float = DEFAULT_MAX_LATE_S,
         updates: Collection[str] | None = None,
     ) -> None:
         if not isinstance(gps_reference, GpsReading):
             raise TypeError("Explicit WGS84 GPS reference required")
         if not max_driver_interval_s > 0:
             raise ValueError("max_driver_interval_s must be positive")
+        if not 0 <= max_late_s < math.inf:
+            raise ValueError("max_late_s must be finite and not negative")
         self.filter = filter_
         self.driver = predict_kind(filter_)
         self.kinds = tuple(
@@ -103,7 +118,6 @@ class FilterNode:
             wheeled=wheeled,
             imu_quaternion_body_xyzw=imu_quaternion_body_xyzw,
         )
-        self._predict = getattr(filter_, PREDICT_PREFIX + self.driver)
         self._publisher: Publisher[EstimatedState] = Publisher(
             f"algorithms/{name}/state",
             EstimatedState,
@@ -121,8 +135,9 @@ class FilterNode:
         self._lock = threading.RLock()
         # A non-None filter time implies a held driving reading exists.
         self._time: int | None = None
-        self._held: Any = None
-        self._held_ref: StreamReference | None = None
+        self._held: Reading | None = None
+        max_late_ns = round(max_late_s * 1e9) if allow_intermediate else 0
+        self._history = FilterHistory(max_late_ns) if max_late_ns > 0 else None
         self._output_ref: StreamReference | None = None
         self._last: dict[str, StreamIdentity] = {}
         self._closed = False
@@ -169,17 +184,16 @@ class FilterNode:
                     f"{self.driver} interval exceeds "
                     f"{self.max_driver_interval_ns * 1e-9} seconds"
                 )
-            current = self.converter.convert(self.driver, sample.payload)
-            if self._time is not None:
-                dt_ns = sample.sim_time_ns - self._time
-                if dt_ns > 0:
-                    self._predict(self._held, dt_ns * 1e-9)
-                elif dt_ns < 0:
-                    raise ValueError(f"{self.driver} predates current filter time")
-            previous_ref = self._held_ref
-            self._time = sample.sim_time_ns
-            self._held = current
-            self._held_ref = (sample.stream_id, sample.sequence)
+            reading = self._reading(self.driver, sample)
+            previous_ref = None if self._held is None else self._held.reference
+            if self._time is not None and sample.sim_time_ns < self._time:
+                if not self._use_late(reading)[0]:
+                    raise ValueError(
+                        f"{self.driver} reading at {sample.sim_time_ns} ns is too "
+                        f"late: the filter is at {self._time} ns. Raise max_late_s"
+                    )
+            else:
+                self._use(reading)
             self._last[self.driver] = identity
             return self._publish(
                 sample, () if previous_ref is None else (previous_ref,)
@@ -196,18 +210,77 @@ class FilterNode:
             identity = self._check(kind, sample)
             self._last[kind] = identity
             t = sample.sim_time_ns
-            if self.allow_intermediate and self._time is not None and t > self._time:
-                self._predict(self._held, (t - self._time) * 1e-9)
-                self._time = t
-            if self._time is None or t != self._time:
-                self.rejected_timing[kind] += 1
-                return MeasurementOutcome(False, None, None)
-            measurement = self.converter.convert(kind, sample.payload)
-            innovation = getattr(self.filter, UPDATE_PREFIX + kind)(measurement)
+            if self._time is None or (t > self._time and not self.allow_intermediate):
+                return self._reject(kind)
+            if t < self._time and self._history is None:
+                return self._reject(kind)
+            reading = self._reading(kind, sample)
+            if t < self._time:
+                used, innovation = self._use_late(reading)
+                if not used:
+                    return self._reject(kind)
+            else:
+                innovation = self._use(reading)
             if innovation is not None and not innovation.accepted:
                 return MeasurementOutcome(True, innovation, None)
-            parents = () if self._held_ref is None else (self._held_ref,)
+            parents = () if self._held is None else (self._held.reference,)
             return MeasurementOutcome(True, innovation, self._publish(sample, parents))
+
+    def _reading(self, kind: str, sample: Sample[Any]) -> Reading:
+        return Reading(
+            kind,
+            sample.sim_time_ns,
+            self.converter.convert(kind, sample.payload),
+            (sample.stream_id, sample.sequence),
+        )
+
+    def _reject(self, kind: str) -> MeasurementOutcome:
+        self.rejected_timing[kind] += 1
+        return MeasurementOutcome(False, None, None)
+
+    def _use(self, reading: Reading) -> Innovation | None:
+        """Predict to ``reading``'s time (not before the filter time), then
+        hold it (driving) or correct with it. Returns the innovation."""
+        if self._time is not None and self._held is not None:
+            dt_ns = reading.sim_time_ns - self._time
+            if dt_ns > 0:
+                predict = getattr(self.filter, PREDICT_PREFIX + self.driver)
+                predict(self._held.value, dt_ns * 1e-9)
+        self._time = reading.sim_time_ns
+        innovation: Innovation | None = None
+        if reading.kind == self.driver:
+            self._held = reading
+        else:
+            innovation = getattr(self.filter, UPDATE_PREFIX + reading.kind)(
+                reading.value
+            )
+        if self._history is not None:
+            self._history.record(reading, self._checkpoint)
+        return innovation
+
+    def _use_late(self, late: Reading) -> tuple[bool, Innovation | None]:
+        """Go back, and use ``late`` and all later readings in time order.
+
+        Returns whether it was used (False: too late, nothing changed) and
+        the innovation of ``late`` only.
+        """
+        rewound = None if self._history is None else self._history.rewind(late)
+        if rewound is None:
+            return False, None
+        checkpoint, readings = rewound
+        # A copy again, because the same checkpoint may be needed once more.
+        self.filter = copy_filter(checkpoint.filter)
+        self._time, self._held = checkpoint.time_ns, checkpoint.held
+        result: Innovation | None = None
+        for reading in readings:
+            innovation = self._use(reading)
+            if reading is late:
+                result = innovation
+        return True, result
+
+    def _checkpoint(self) -> Checkpoint:
+        assert self._time is not None and self._held is not None
+        return Checkpoint(copy_filter(self.filter), self._time, self._held)
 
     def _publish(
         self, parent: Sample[Any], extra: tuple[StreamReference, ...]

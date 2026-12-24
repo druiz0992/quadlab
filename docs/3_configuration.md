@@ -630,9 +630,8 @@ on a 20 s circle:
 - **RTK:** the first 10 s were float and the remaining 100 fixes fixed,
   with heading delivered alongside all 201 fixes.
 - **Latency:** all 199 delayed fixes arrived after newer IMU samples (up to
-  182 ms). The built-in EKF, which cannot apply past measurements, rejected
-  every one (`rejected_timing.gps`) and dead-reckoned to 1.1 m error, which
-  is a known EKF limitation.
+  182 ms). The built-in EKF uses them all: it goes back in time for each
+  ([late readings](5_estimation.md#late-readings)).
 
 ## Fault injection
 
