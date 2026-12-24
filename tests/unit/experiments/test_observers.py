@@ -52,7 +52,9 @@ def run(data: Any, output: Path) -> tuple[list[Any], RunEvaluation, list[str], A
     observers = build_observers(
         data,
         context,
-        lambda spec, options, own: build_named_estimator(data, spec, options, own),
+        lambda entry, own: build_named_estimator(
+            data, entry["estimator"], entry.get("estimator_options", {}), own
+        ),
     )
     bus = SensorBus(data["sensor_timing"], ("imu", "gps"))
     runner = AlgorithmRunner(bus, build_estimator(data, context), observers)
@@ -138,7 +140,9 @@ def test_delivery_before_attach_raises() -> None:
     observers = build_observers(
         data,
         context,
-        lambda spec, options, own: build_named_estimator(data, spec, options, own),
+        lambda entry, own: build_named_estimator(
+            data, entry["estimator"], entry.get("estimator_options", {}), own
+        ),
     )
     assert observers is not None
     with pytest.raises(RuntimeError, match="before attach"):

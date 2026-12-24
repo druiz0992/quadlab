@@ -145,6 +145,13 @@ def check_algorithms(data: Settings) -> None:
         raise ValueError("algorithms.control_state_source must be truth or estimate")
     if algorithms["control_state_source"] == "estimate" and not algorithms["estimator"]:
         raise ValueError("Estimate-driven control needs algorithms.estimator")
+    if algorithms["sensor_filters"]["control"] and not (
+        algorithms["control_state_source"] == "estimate"
+    ):
+        raise ValueError(
+            "algorithms.sensor_filters.control has no effect while the controller "
+            "flies on the truth; set control_state_source to estimate"
+        )
 
 
 def check_failsafe(data: Settings) -> None:

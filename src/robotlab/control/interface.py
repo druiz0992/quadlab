@@ -16,9 +16,9 @@ from typing import Protocol, runtime_checkable
 import numpy as np
 from numpy.typing import NDArray
 
-from .manual import FlightCommand
 from ..core.opponents import OpponentState
 from .references import ReferencePoint
+from .requests import FlightCommand
 
 
 @dataclass(frozen=True)

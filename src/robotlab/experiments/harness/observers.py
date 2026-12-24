@@ -121,10 +121,10 @@ class ObserverSet:
 def build_observers(
     settings: Mapping[str, Any],
     context: AlgorithmContext,
-    build: Callable[[str, Mapping[str, Any], AlgorithmContext], StateEstimator],
+    build: Callable[[Mapping[str, Any], AlgorithmContext], StateEstimator],
 ) -> ObserverSet | None:
-    """The configured observers (None without any); ``build(spec, options,
-    context)`` constructs one estimator as for the primary."""
+    """The configured observers (None without any); ``build(entry, context)``
+    constructs one estimator as for the primary."""
     entries = settings["algorithms"]["observers"]
     if not entries:
         return None
@@ -132,7 +132,7 @@ def build_observers(
     for entry in entries:
         name = entry["name"]
         own = replace(context, log=_prefixed(context.log, f"observers/{name}/"))
-        estimator = build(entry["estimator"], entry.get("estimator_options", {}), own)
+        estimator = build(entry, own)
         observers.append(Observer(name, entry["estimator"], estimator))
     return ObserverSet(observers)
 

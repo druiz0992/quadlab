@@ -41,6 +41,7 @@ end. The values are plausible, but not measured on real hardware.
 | Wings | [Fixed wing](#fixed-wing-and-quadplanes-fixed_wing) |
 | Make each run slightly different | [Randomization](#model-mismatch-and-randomization) |
 | Control rates and delays | [4 Control](4_control.md#controller-timing-and-latency) |
+| Smoothing of sensor readings | [5 Estimation](5_estimation.md#smoothing-sensor-readings) |
 | Which algorithm runs, the mission, or sensor delays | [7 Experiments](7_experiments.md) |
 | Opponents and laps of a drone race | [Drone race](2_simulation.md#drone-race) |
 | A rover, car, or tractor | [8 Ground vehicles](8_ground_vehicles.md#configuration) |

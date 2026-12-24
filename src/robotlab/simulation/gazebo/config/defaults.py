@@ -661,10 +661,16 @@ DEFAULTS: dict[str, Any] = {
         "controller": "",
         "controller_options": {},
         "control_state_source": "truth",  # truth | estimate
+        # With "estimate": which parts of the state come from it. The others
+        # stay true, for example to test an attitude filter on its own.
+        "control_estimate_parts": ["position", "velocity", "attitude", "body_rates"],
+        # Smoothing of readings before use (estimation/smoothing.py): lists of
+        # {"sensor", "filter", "options"} for the estimator and the controller.
+        "sensor_filters": {"estimator": [], "control": []},
         "max_estimate_age_s": 0.1,
         # Extra estimators run beside "estimator" on the same deliveries and
         # scored the same way, never driving control: a list of {"name",
-        # "estimator", "estimator_options"}; see experiments/harness/observers.py.
+        # "estimator", "estimator_options", "sensor_filters"}; see experiments/harness/observers.py.
         "observers": [],
         # Scoring against truth (evaluation/), after initial convergence.
         "evaluation_rate_hz": 50.0,

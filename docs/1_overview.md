@@ -94,9 +94,10 @@ src/robotlab/
 ├── estimation/
 │   ├── interface.py        # StateEstimator plug-in contract, Innovation
 │   ├── examples/           # starter_filter (docs/10), imu_gps_filter, wheel_odometry_filter,
-│   │                       #   and complementary_estimator (full plug-in)
+│   │                       #   complementary_estimator (full plug-in), imu_low_pass (smoothing)
 │   ├── magnetometer_calibration.py  # Hard/soft iron and interference fits
 │   ├── imu_calibration.py  # Static IMU calibration fit
+│   ├── smoothing.py        # Smoothing filters: contract, chains, for whom
 │   ├── lie.py              # SO(3) helpers: skew, right Jacobian and its inverse
 │   ├── filter/             # Reusable for any predict/update filter: node (timing, held
 │   │                       #   driving readings), measurement conversion, the `filter`
@@ -113,7 +114,10 @@ src/robotlab/
 │   │                       #   speed_yaw_wheeled_, pose_hold_legged_controller
 │   ├── references.py       # Mission reference trajectories (analytic derivatives)
 │   ├── waypoint.py         # Waypoint → body-velocity feedback (native mode)
-│   ├── manual.py           # Position and attitude loops → four rotor thrusts
+│   ├── cascade.py          # Controller made of three replaceable parts, and their contracts
+│   ├── manual_loops.py     # The built-in parts: position loop, attitude loop, mixer
+│   ├── manual.py           # The built-in controller, made of those parts
+│   ├── requests.py         # Pilot sticks (FlightCommand)
 │   ├── timing.py           # Fixed-rate ticks, state/command latency buffers
 │   ├── drone.py            # Exclusive thrust handle, receipts, publication worker
 │   ├── legged.py           # LeggedController plug-in contract, state, WalkCommand
@@ -260,8 +264,10 @@ More rules:
 | You want to write | Write | Start from |
 | --- | --- | --- |
 | A filter that predicts and corrects | A class with `predict_...`, `update_...`, and `state` | [Tutorial](10_first_filter.md), [5 Estimation](5_estimation.md#writing-your-own-filter) |
+| A smoothing filter for one sensor | A class with `apply` | `estimation/examples/imu_low_pass.py`, [5 Estimation](5_estimation.md#smoothing-sensor-readings) |
 | Another estimator, for example a learned one | A complete plug-in | `estimation/examples/complementary_estimator.py` |
-| A drone controller | A complete plug-in | `control/examples/cascaded_pd_rotor_controller.py` |
+| One part of a drone controller | A position loop, attitude loop, or mixer | `control/examples/integral_position_loop.py`, [4 Control](4_control.md#replacing-only-one-part) |
+| A whole drone controller | A complete plug-in | `control/examples/cascaded_pd_rotor_controller.py` |
 | A controller for a car, rover, or tractor | A complete plug-in | `control/examples/speed_yaw_wheeled_controller.py` |
 | A controller for a two-legged robot | A complete plug-in | `control/examples/pose_hold_legged_controller.py` |
 

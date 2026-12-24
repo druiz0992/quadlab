@@ -28,11 +28,17 @@ from collections.abc import Mapping
 from typing import Any
 
 from ...core.algorithms import AlgorithmContext
+from ...core.loading import load_object
 from ...core.measurements import EstimatedState, Sample
 from ..interface import Innovation
 from .measurements import CONVERTER_DEFAULTS
 from .node import DEFAULT_MAX_DRIVER_INTERVAL_S, FilterNode, MeasurementOutcome
-from .protocol import RecursiveFilter, predict_kind, update_kinds
+from .protocol import (
+    RecursiveFilter,
+    corrects_itself,
+    predict_kind,
+    update_kinds,
+)
 
 ESTIMATOR_KEYS = {"filter", "filter_options", "name", "max_driver_interval_s"}
 
@@ -48,7 +54,7 @@ class FilterEstimator:
         kinds = tuple(kind for kind in supported if kind in context.sensors)
         if driver not in context.sensors:
             raise ValueError(f"{self.name} needs the {driver} sensor enabled")
-        if not kinds:
+        if not kinds and not corrects_itself(filter_):
             raise ValueError(
                 f"{self.name} needs one of the {', '.join(supported)} sensors enabled"
             )
@@ -147,36 +153,17 @@ def _build_filter(options: Mapping[str, Any]) -> Any:
     filter_options = options.get("filter_options", {})
     if not isinstance(filter_options, Mapping):
         raise ValueError("filter_options must be an object")
-    filter_ = _load_class(str(spec))(dict(filter_options))
+    filter_ = load_object(str(spec), "Filter")(dict(filter_options))
     if not isinstance(filter_, RecursiveFilter):
         raise ValueError(f"{spec} does not implement RecursiveFilter (state)")
     predict_kind(filter_)  # exactly one driving stream, or ValueError
-    if not update_kinds(filter_):
-        raise ValueError(f"{spec} has no update_<kind> method: nothing corrects it")
-    return filter_
-
-
-def _load_class(spec: str) -> Any:
-    """Import ``package.module:Class`` (or ``Class.factory``); raises
-    ValueError with the reason."""
-    import importlib
-
-    module_name, _, class_name = spec.partition(":")
-    if not module_name or not class_name:
-        raise ValueError(f"filter {spec!r} must be 'package.module:Class'")
-    try:
-        module = importlib.import_module(module_name)
-    except ImportError as error:
+    if not update_kinds(filter_) and not corrects_itself(filter_):
         raise ValueError(
-            f"Cannot import filter module {module_name!r}: {error}"
-        ) from error
-    target: Any = module
-    try:
-        for attribute in class_name.split("."):
-            target = getattr(target, attribute)
-    except AttributeError:
-        raise ValueError(f"{module_name} has no class {class_name!r}") from None
-    return target
+            f"{spec} has no update_<kind> method: nothing corrects it. If its "
+            "predict method does (for example an attitude filter that levels "
+            "itself with the accelerometer), set corrects_itself = True in it"
+        )
+    return filter_
 
 
 def _converter_options(options: Mapping[str, Any]) -> dict[str, Any]:

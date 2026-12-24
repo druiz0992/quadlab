@@ -62,6 +62,35 @@ robotlab --headless --rerun --control-mode rotor-thrust \
 the built-in controller on several drones, see
 `configs/experiments/controllers_square.json`.
 
+### Replacing only one part
+
+You don't have to write a whole controller. The built-in one is made of three
+parts, and you can replace any of them:
+
+| Part | Question it answers | Returns |
+| --- | --- | --- |
+| `position_loop` | Where should I be? | Wanted attitude and push (`AttitudeSetpoint`) |
+| `attitude_loop` | How should I be tilted? | Thrust and turning force (`Wrench`) |
+| `mixer` | Which rotor gives how much? | Thrust of each rotor, and whether a limit was hit |
+
+Choose the controller `cascaded` and name your part. The others stay built in:
+
+```json
+{"algorithms": {"controller": "cascaded",
+                "controller_options": {"position_loop": "mypkg.control:MyPositionLoop",
+                                       "position_loop_options": {"gain": 1.5}}}}
+```
+
+Your part is a class created as `MyPositionLoop(context, options)`. What it must do
+is at the top of `control/cascade.py`.
+
+**Example:** `control/examples/integral_position_loop.py` adds an integral term to the
+built-in position loop. In a steady 3 m/s wind it follows a square to 0.14 m, instead
+of 0.58 m. The attitude loop and the mixer did not change.
+
+To change only the gains, use the `controller` section, or for one part
+`"attitude_loop_options": {"attitude_gain": [2, 2, 1]}`.
+
 ### Which rotor is which
 
 The default drone, seen from above (x is forward, y is left):
@@ -86,16 +115,17 @@ Other layouts, such as six rotors, are set in `vehicle.rotors`
 
 ## The built-in controller
 
-`control/manual.py` (`ManualController`) flies the keyboard, hover, and mission
-flights:
+`control/manual_loops.py` has the three parts that fly the keyboard, hover, and
+mission flights:
 
 - **Position loop:** the position and speed errors give a wanted acceleration.
   Together with gravity, that gives the wanted tilt and thrust.
 - **Attitude loop:** the tilt error gives the wanted turning force. It is
-  divided over the rotors, within their limits.
+  divided over the rotors, within their limits (the mixer).
 
 It has no integral term. A constant push, such as steady wind or an off-centre
-load, therefore leaves a constant position error. Its gains are in the
+load, therefore leaves a constant position error
+([a remedy](#replacing-only-one-part)). Its gains are in the
 `controller` section.
 
 With a battery or ground effect switched on, `simulation/powertrain.py` changes

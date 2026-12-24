@@ -9,6 +9,7 @@ import time
 from typing import Any
 
 from ...simulation.gazebo.config import sample_timing_warnings
+from ...simulation.gazebo.config.entries import STATE_PARTS
 from ..common.exit_reason import final_exit_reason
 
 
@@ -172,7 +173,11 @@ def state_source(settings: dict[str, Any], stack: Any) -> str:
     """Whether the controller used the truth or an estimate."""
     if stack.estimate_source is None:
         return "simulator ground truth"
-    return f"estimate ({settings['algorithms']['estimator']})"
+    source = f"estimate ({settings['algorithms']['estimator']})"
+    parts = stack.estimate_source.parts
+    if set(parts) == set(STATE_PARTS):
+        return source
+    return f"{source} for {', '.join(parts)}; simulator ground truth otherwise"
 
 
 def algorithms_entry(settings: dict[str, Any], stack: Any) -> dict[str, Any]:
@@ -184,6 +189,7 @@ def algorithms_entry(settings: dict[str, Any], stack: Any) -> dict[str, Any]:
         estimator=algorithms["estimator"] or None,
         **({"observers": observers.summary()} if observers is not None else {}),
         controller=algorithms["controller"] or "manual",
+        **_control_smoothing(stack),
         estimator_summary=estimator.summary() if estimator is not None else None,
         max_estimate_age_ms=(
             stack.estimate_source.max_age_ms if stack.estimate_source else None
@@ -194,6 +200,13 @@ def algorithms_entry(settings: dict[str, Any], stack: Any) -> dict[str, Any]:
             else None
         ),
     )
+
+
+def _control_smoothing(stack: Any) -> dict[str, Any]:
+    """Filters of the controller's own readings; no entry without any."""
+    source = stack.estimate_source
+    filters = source.smoothing.summary() if source is not None else {}
+    return dict(control_sensor_filters=filters) if filters else {}
 
 
 def _esc(parts: Any) -> dict[str, Any] | None:

@@ -38,6 +38,17 @@ To fly on your own filter, take the second file and replace the estimator by
 yours. The setting that matters is
 `"control_state_source": "estimate"` in the `algorithms` section.
 
+**You can fly on only a part of your estimate.** The rest stays true. That is the
+safest way to try a new filter, one step at a time:
+
+```json
+{"algorithms": {"control_state_source": "estimate",
+                "control_estimate_parts": ["attitude", "body_rates"]}}
+```
+
+The parts are `position`, `velocity`, `attitude`, and `body_rates` (the turn rate, from
+the gyro). The default is all four.
+
 ## Writing your own filter
 
 You write one class with the maths. RobotLab handles the timing, the sensor
@@ -75,6 +86,12 @@ wheels correct.
 of each measurement before it calls your update. Two readings of the driving
 sensor may be at most 0.1 s apart (`max_driver_interval_s`); otherwise the
 run stops with an error.
+
+**A filter with only the IMU.** Attitude filters such as Mahony or Madgwick need no
+second sensor: the gyro predicts, and the accelerometer shows which way is up. Do both in
+`predict_imu`, and add `corrects_itself = True` to your class. Without that line RobotLab
+stops you, because a filter that nothing corrects is usually a mistake. Return only the
+attitude: `EstimatedState(quaternion_xyzw=q)`.
 
 An optional `summary()` method returns a dictionary for `summary.json`. The
 exact rules are at the top of `estimation/filter/protocol.py`.
@@ -139,6 +156,57 @@ into a small rotation instead of adding it. Standard block names fix the
 meaning: `attitude` is a small rotation in the robot's axes, `yaw` is a turn
 around the vertical, and biases are in the robot's axes.
 `estimated_state(P, ...)` then builds the result for `state()`.
+
+## Smoothing sensor readings
+
+The word "filter" has two meanings:
+
+| | Does | Example |
+| --- | --- | --- |
+| **State estimator** (above) | Combines sensors into a position or attitude | Kalman, Mahony |
+| **Smoothing filter** (here) | Cleans up one sensor, before anyone uses it | Low-pass, notch, outlier removal |
+
+A smoothing filter is a class with one method: a reading goes in, and the changed reading
+comes out. Return None to throw a reading away.
+
+```python
+class MyLowPass:
+    def __init__(self, context, options): ...
+    def apply(self, reading, sim_time_ns):
+        ...
+        return with_imu_values(reading, smooth_force, smooth_rate)
+```
+
+Choose in the settings which sensor it cleans, and **for whom**:
+
+```json
+{"algorithms": {"sensor_filters": {
+  "estimator": [{"sensor": "imu", "filter": "mypkg.smooth:MyLowPass",
+                 "options": {"cutoff_hz": 60}}],
+  "control": [{"sensor": "imu", "filter": "mypkg.smooth:MyNotch"}]}}}
+```
+
+- `estimator`: what your state estimator gets.
+- `control`: the gyro (and airspeed) that the controller uses when it flies on an
+  estimate. With `control_state_source: "truth"` there is nothing to smooth.
+- Several filters for one sensor run in the order of the list.
+
+**Smoothing has a price: delay.** A 30 Hz low-pass is about 5 ms late. That is usually fine
+for looking at data. For a fast controller it can make the drone unstable. A Kalman filter
+expects unsmoothed noise, so smoothing its input often makes it worse, not better.
+
+**Try it both ways in one flight.** Observers have their own `sensor_filters`:
+
+```json
+{"algorithms": {"estimator": "gps_imu_ekf",
+                "observers": [{"name": "smoothed", "estimator": "gps_imu_ekf",
+                               "sensor_filters": [{"sensor": "imu",
+                                 "filter": "robotlab.estimation.examples.imu_low_pass:ImuLowPass"}]}]}}
+```
+
+Recordings always keep the original readings, so smoothing works with `robotlab-replay` too.
+The rules are at the top of `estimation/smoothing.py`; `estimation/examples/imu_low_pass.py`
+is an example.
 
 ## Testing and comparing filters
 
@@ -271,6 +339,7 @@ sensor bus (imu, gps, ...)
 | `estimation/filter/measurements.py` | Converts readings: sensor mounts, GPS to metres, wheel geometry |
 | `estimation/filter/estimator.py` | The `filter` option: connects a filter to a run |
 | `estimation/gps_imu_ekf/ekf.py` | The built-in EKF, and nothing else |
+| `estimation/smoothing.py` | Runs the smoothing filters |
 | `estimation/lie.py` | Rotation maths: `skew`, `right_jacobian`, and its inverse |
 | `core/measurements.py` | `Sample`, `ImuReading`, `GpsReading`, `EstimatedState` |
 | `core/geodesy.py` | GPS latitude and longitude to metres, and back |

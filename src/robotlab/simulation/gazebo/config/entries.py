@@ -9,6 +9,7 @@ import math
 import re
 from typing import Any
 
+from ....sensors.bus import STREAMS
 from ....sensors.imu.faults import EVENT_TYPES as IMU_EVENT_TYPES, INSTRUMENTS
 from ...motor_faults import EVENT_TYPES as MOTOR_EVENT_TYPES
 from .primitives import Settings, number, vector3
@@ -131,7 +132,8 @@ def validate_observers(observers: Any, name: str) -> None:
     for observer in observers:
         if not isinstance(observer, dict) or not {"name", "estimator"} <= set(observer):
             raise ValueError(f"{name} entries need name and estimator")
-        unknown = set(observer) - {"name", "estimator", "estimator_options"}
+        optional = {"estimator_options", "sensor_filters"}
+        unknown = set(observer) - {"name", "estimator"} - optional
         if unknown:
             raise ValueError(f"Unknown {name} keys: {', '.join(sorted(unknown))}")
         label = observer["name"]
@@ -144,6 +146,50 @@ def validate_observers(observers: Any, name: str) -> None:
             raise ValueError(f"{name} {label}: estimator must be a nonempty string")
         if not isinstance(observer.get("estimator_options", {}), dict):
             raise ValueError(f"{name} {label}: estimator_options must be an object")
+        validate_sensor_filters(
+            observer.get("sensor_filters", []), f"{name} {label}: sensor_filters"
+        )
+
+
+# Parts of the state that a controller can take from an estimate.
+STATE_PARTS = ("position", "velocity", "attitude", "body_rates")
+# Sensors that a controller uses directly when it flies on an estimate.
+CONTROL_SENSORS = ("imu", "airspeed")
+
+
+def validate_estimate_parts(parts: Any, name: str) -> None:
+    """A selection of ``STATE_PARTS``, at least one, none twice."""
+    if not isinstance(parts, list) or not parts or set(parts) - set(STATE_PARTS):
+        raise ValueError(f"{name} must list some of {STATE_PARTS}")
+    if len(set(parts)) != len(parts):
+        raise ValueError(f"{name} names a part twice")
+
+
+def validate_sensor_filters(filters: Any, name: str) -> None:
+    """Smoothing filters: ``sensor``, ``filter`` (a class), and ``options``."""
+    if not isinstance(filters, list):
+        raise ValueError(f"{name} must be a list")
+    for entry in filters:
+        if (
+            not isinstance(entry, dict)
+            or not {"sensor", "filter"} <= set(entry)
+            or set(entry) - {"sensor", "filter", "options"}
+        ):
+            raise ValueError(f"{name} entries need sensor and filter (and options)")
+        if entry["sensor"] not in STREAMS:
+            raise ValueError(f"{name}: unknown sensor {entry['sensor']!r}")
+        if not isinstance(entry["filter"], str) or not entry["filter"]:
+            raise ValueError(f"{name}: filter must be 'package.module:Class'")
+        if not isinstance(entry.get("options", {}), dict):
+            raise ValueError(f"{name}: options must be an object")
+
+
+def validate_control_filters(filters: Any, name: str) -> None:
+    """As above, only for the sensors a controller uses directly."""
+    validate_sensor_filters(filters, name)
+    for entry in filters:
+        if entry["sensor"] not in CONTROL_SENSORS:
+            raise ValueError(f"{name} can only smooth {CONTROL_SENSORS}")
 
 
 def validate_zones(zones: Any, name: str) -> None:

@@ -41,14 +41,16 @@ for complete plug-ins.
 | --- | --- | --- |
 | `estimator` | "" | "" (none), `gps_imu_ekf` or `filter` (built-in), or `package.module:Class` |
 | `estimator_options` | {} | Passed to the estimator; built-in default: the `ekf` section |
-| `controller` | "" | "" or `manual` (built-in), or `package.module:Class` |
+| `controller` | "" | "" or `manual` (built-in), `cascaded` ([replace one part](4_control.md#replacing-only-one-part)), or `package.module:Class` |
 | `controller_options` | {} | Passed to the controller; built-in default: the `controller` section |
 | `control_state_source` | truth | `truth` or `estimate` (needs an estimator) |
+| `control_estimate_parts` | all four | Which of `position`, `velocity`, `attitude`, `body_rates` come from the estimate; the others stay true ([5 Estimation](5_estimation.md#flying-on-the-estimate)) |
+| `sensor_filters` | none | Smoothing of readings for the `estimator` and for `control` ([5 Estimation](5_estimation.md#smoothing-sensor-readings)) |
 | `max_estimate_age_s` | 0.1 | Older estimate at a control tick stops the mission (`StaleEstimate`) |
 | `evaluation_rate_hz` | 50 | Rate at which estimates are scored |
 | `evaluation_start_s` | 2 | Estimates in the first seconds are not scored (convergence) |
 | `record_bus` | off | Record bus deliveries and truth for offline replay: `off`, `light` (all streams but camera and lidar), `all` ([Offline replay](#offline-replay)) |
-| `observers` | [] | Extra estimators run beside `estimator`, scored but never driving control: `{"name", "estimator", "estimator_options"}` each ([Observer estimators](#observer-estimators)) |
+| `observers` | [] | Extra estimators run beside `estimator`, scored but never driving control: `{"name", "estimator", "estimator_options", "sensor_filters"}` each ([Observer estimators](#observer-estimators)) |
 
 ### What your class is told (`context`)
 
@@ -138,7 +140,8 @@ The exact rules are in `control/interface.py`.
 
 ### Flying on the estimate
 
-With `control_state_source: "estimate"`, the controller gets the newest estimate. The
+With `control_state_source: "estimate"`, the controller gets the newest estimate, or only
+the parts in `control_estimate_parts`. The
 turn rate comes from the gyro, minus the estimated bias.
 
 - Before the first estimate, the controller waits.

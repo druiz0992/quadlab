@@ -39,6 +39,7 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.spatial.transform import Rotation
 
+from ...control.interface import ControlState
 from ...control.wheeled import DriverCommand, WheeledControlState
 from ...core.wheeled import WheelCommandReceipt, WheelCommands
 from ...simulation.gazebo.environment import gazebo_environment
@@ -576,7 +577,14 @@ class WheeledMissionLoop:
                 encoder.steer_angle_rad,
                 opponents=latest_states(self.parts.opponents),
             )
-        estimated = source.state(stamp, self.parts.stack.runner.latest_estimate)
+        truth = ControlState(
+            stamp,
+            chassis.position_m,
+            chassis.velocity_world_mps,
+            chassis.quaternion_xyzw,
+            chassis.body_rates_rad_s,
+        )
+        estimated = source.state(stamp, self.parts.stack.runner.latest_estimate, truth)
         if estimated is None:
             return None
         return WheeledControlState(
@@ -587,7 +595,7 @@ class WheeledMissionLoop:
             estimated.body_rates_rad_s,
             encoder.wheel_speed_rad_s,
             encoder.steer_angle_rad,
-            source="estimate",
+            source=estimated.source,
             opponents=latest_states(self.parts.opponents),
         )
 

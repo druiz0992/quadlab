@@ -99,7 +99,7 @@ def control_state(
         return truth
     if runner is None:
         raise ValueError("estimate-driven control needs the algorithm runner")
-    state = estimate_source.state(now_ns, runner.latest_estimate)
+    state = estimate_source.state(now_ns, runner.latest_estimate, truth)
     if state is None and elapsed_s > max_age_s:
         raise StaleEstimate("No state estimate available for control")
     return state

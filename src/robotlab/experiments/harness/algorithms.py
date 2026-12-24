@@ -21,9 +21,8 @@ estimate without position, velocity, or attitude cannot drive control
 a control tick, ``StaleEstimate`` is raised and the mission stops thrust.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-import importlib
 from typing import Any
 
 import numpy as np
@@ -39,12 +38,15 @@ from ...core.algorithms import (
 )
 from ...core.camera import CameraCalibration
 from ...core.gates import GateCourse
+from ...core.loading import load_object
 from ...core.measurements import EstimatedState, GpsReading, Sample
 from ...core.vehicle import DroneProperties
 from ...core.track import Track
 from ...core.wheeled_vehicle import WheeledProperties
 from ...estimation.interface import Innovation, StateEstimator
 from ...sensors.bus import STREAMS, SensorBus
+from ...estimation.smoothing import SmoothedEstimator, SmoothingChain
+from ...simulation.gazebo.config.entries import STATE_PARTS
 from .observers import ObserverSet, build_observers
 
 BUILTIN_ESTIMATORS = {
@@ -57,6 +59,8 @@ GPS_IMU_EKF_FILTER = "robotlab.estimation.gps_imu_ekf.ekf:GpsImuEkf.from_options
 GPS_IMU_EKF_CONVERTER_KEYS = ("gps_std_m", "use_receiver_gps_accuracy")
 BUILTIN_CONTROLLERS = {
     "manual": "robotlab.control.manual:ManualRotorController",
+    # Three replaceable parts (control/cascade.py).
+    "cascaded": "robotlab.control.cascade:CascadedController",
 }
 # Sensors whose configuration has a mount (others are body-frame products).
 MOUNTED = ("imu", "gps", "baro", "magnetometer", "rangefinder", "camera")
@@ -68,18 +72,7 @@ class StaleEstimate(RuntimeError):
 
 def load_class(spec: str, builtins: Mapping[str, str]) -> type:
     """Import ``package.module:Class`` (or a built-in alias); explicit errors."""
-    path = builtins.get(spec, spec)
-    module_name, _, class_name = path.partition(":")
-    if not module_name or not class_name:
-        raise ValueError(f"Algorithm {spec!r} must be 'package.module:Class'")
-    try:
-        module = importlib.import_module(module_name)
-    except ImportError as error:
-        raise ValueError(f"Cannot import algorithm module {module_name!r}: {error}")
-    try:
-        return getattr(module, class_name)
-    except AttributeError:
-        raise ValueError(f"{module_name} has no class {class_name!r}") from None
+    return load_object(builtins.get(spec, spec))
 
 
 def build_context(
@@ -138,9 +131,21 @@ def build_estimator(
     algorithms = settings["algorithms"]
     if not algorithms["estimator"]:
         return None
-    return build_named_estimator(
+    estimator = build_named_estimator(
         settings, algorithms["estimator"], algorithms["estimator_options"], context
     )
+    return smoothed(estimator, algorithms["sensor_filters"]["estimator"], context)
+
+
+def smoothed(
+    estimator: StateEstimator,
+    filters: Sequence[Mapping[str, Any]],
+    context: AlgorithmContext,
+) -> StateEstimator:
+    """``estimator`` behind the smoothing ``filters``, if there are any."""
+    if not filters:
+        return estimator
+    return SmoothedEstimator(estimator, SmoothingChain(filters, context))
 
 
 def build_named_estimator(
@@ -202,6 +207,8 @@ def build_controller(
     options = algorithms["controller_options"]
     if spec == "manual" and not options:
         options = settings["controller"]
+    if spec == "cascaded":
+        options = {"gains": settings["controller"], **options}
     controller = load_class(spec, BUILTIN_CONTROLLERS)(context, options)
     if not isinstance(controller, RotorController):
         raise ValueError(f"{spec} does not implement RotorController")
@@ -262,7 +269,17 @@ class AlgorithmRunner:
 class EstimateStateSource:
     """Controller state from the estimator (see module docs)."""
 
-    def __init__(self, imu_mount_xyzw: tuple[float, ...], max_age_s: float) -> None:
+    def __init__(
+        self,
+        imu_mount_xyzw: tuple[float, ...],
+        max_age_s: float,
+        parts: Sequence[str] = STATE_PARTS,
+        smoothing: SmoothingChain | None = None,
+    ) -> None:
+        """``parts`` come from the estimate, the others from the truth;
+        ``smoothing`` changes the gyro and airspeed readings used here."""
+        self.parts = tuple(parts)
+        self.smoothing = smoothing
         self._imu_rotation = Rotation.from_quat(imu_mount_xyzw)
         self._max_age_ns = round(max_age_s * 1e9)
         self._gyro_body: NDArray[np.float64] | None = None
@@ -270,6 +287,15 @@ class EstimateStateSource:
         self.max_age_ms = 0.0
 
     def on_delivered(self, kind: str, sample: Sample) -> None:
+        """Keep the newest gyro and airspeed readings, smoothed if configured."""
+        if kind not in ("imu", "airspeed"):
+            return
+        smoothed = (
+            sample if self.smoothing is None else self.smoothing.apply(kind, sample)
+        )
+        if smoothed is None:
+            return  # thrown away: keep the previous reading
+        sample = smoothed
         if kind == "imu":
             self._gyro_body = self._imu_rotation.apply(
                 sample.payload.best_angular_rate_rad_s
@@ -278,10 +304,14 @@ class EstimateStateSource:
             self._airspeed = sample.payload.indicated_airspeed_mps
 
     def state(
-        self, now_ns: int, estimate: Sample[EstimatedState] | None
+        self,
+        now_ns: int,
+        estimate: Sample[EstimatedState] | None,
+        truth: ControlState | None = None,
     ) -> ControlState | None:
-        """State at ``now_ns``; None before the first estimate (start-up)."""
-        if estimate is None or self._gyro_body is None:
+        """State at ``now_ns``; None before the first estimate (start-up).
+        ``truth`` supplies the parts that should not come from the estimate."""
+        if estimate is None or (self._gyro_body is None and "body_rates" in self.parts):
             return None
         age = now_ns - estimate.sim_time_ns
         self.max_age_ms = max(self.max_age_ms, age * 1e-6)
@@ -290,23 +320,54 @@ class EstimateStateSource:
                 f"Estimate is {age * 1e-6:.1f} ms old at a control tick "
                 f"(limit {self._max_age_ns * 1e-6:.1f} ms)"
             )
-        x = estimate.payload
-        if x.position_m is None or x.velocity_mps is None or x.quaternion_xyzw is None:
-            raise ValueError(
-                "control_state_source estimate needs position, velocity, and "
-                f"attitude estimates; the estimator provides {list(x.blocks)}"
-            )
-        # Without a gyro-bias estimate the controller gets the raw rates.
-        bias = 0.0 if x.gyro_bias_rad_s is None else x.gyro_bias_rad_s
+        estimated = self._estimated_parts(estimate.payload)
+        if set(self.parts) == set(STATE_PARTS):
+            source = "estimate"
+        elif truth is None:
+            raise ValueError("control_estimate_parts needs the true state as well")
+        else:
+            source, estimated = "mixed", {**_state_parts(truth), **estimated}
         return ControlState(
             now_ns,
-            np.array(x.position_m),
-            np.array(x.velocity_mps),
-            np.array(x.quaternion_xyzw),
-            self._gyro_body - bias,
-            source="estimate",
+            estimated["position"],
+            estimated["velocity"],
+            estimated["attitude"],
+            estimated["body_rates"],
+            source=source,
             airspeed_mps=self._airspeed,
         )
+
+    def _estimated_parts(self, x: EstimatedState) -> dict[str, NDArray[np.float64]]:
+        """The configured parts; ValueError if the estimator lacks one."""
+        blocks = dict(
+            position=x.position_m, velocity=x.velocity_mps, attitude=x.quaternion_xyzw
+        )
+        missing = [p for p in self.parts if p in blocks and blocks[p] is None]
+        if missing:
+            raise ValueError(
+                f"Flying on the estimate needs {', '.join(missing)}, but the "
+                f"estimator provides {list(x.blocks)}. List only what it "
+                "provides in algorithms.control_estimate_parts"
+            )
+        parts = {
+            name: np.array(value)
+            for name, value in blocks.items()
+            if name in self.parts and value is not None
+        }
+        if "body_rates" in self.parts and self._gyro_body is not None:
+            # Without a gyro-bias estimate the controller gets the raw rates.
+            bias = 0.0 if x.gyro_bias_rad_s is None else x.gyro_bias_rad_s
+            parts["body_rates"] = self._gyro_body - bias
+        return parts
+
+
+def _state_parts(state: ControlState) -> dict[str, NDArray[np.float64]]:
+    return dict(
+        position=state.position_m,
+        velocity=state.velocity_world_mps,
+        attitude=state.quaternion_xyzw,
+        body_rates=state.body_rates_rad_s,
+    )
 
 
 @dataclass(frozen=True)
@@ -355,7 +416,13 @@ def build_algorithm_stack(
     observers = build_observers(
         settings,
         context,
-        lambda spec, options, own: build_named_estimator(settings, spec, options, own),
+        lambda entry, own: smoothed(
+            build_named_estimator(
+                settings, entry["estimator"], entry.get("estimator_options", {}), own
+            ),
+            entry.get("sensor_filters", []),
+            own,
+        ),
     )
     bus = (
         SensorBus(settings["sensor_timing"], bus_kinds)
@@ -367,6 +434,8 @@ def build_algorithm_stack(
         EstimateStateSource(
             context.sensors["imu"].mount_quaternion_xyzw,
             algorithms["max_estimate_age_s"],
+            algorithms["control_estimate_parts"],
+            SmoothingChain(algorithms["sensor_filters"]["control"], context),
         )
         if algorithms["control_state_source"] == "estimate"
         else None

@@ -18,7 +18,10 @@ frames, or timestamps:
   body-to-world quaternion, body-axis biases, covariance over the present
   blocks with RobotLab's error convention: right rotation-vector attitude
   error, see core/measurements.py; convert if the filter uses another);
-- optionally ``summary()``: a dict for ``summary.json``.
+- optionally ``summary()``: a dict for ``summary.json``;
+- optionally ``corrects_itself = True``: the filter needs no ``update_``
+  method, because its ``predict_`` method also corrects. Example: an
+  attitude filter that uses the gyro and levels itself with the accelerometer.
 
 Which methods exist decides which streams the node accepts and the
 estimator subscribes to; the driving stream cannot also be an update. Raise
@@ -77,3 +80,8 @@ def predict_kind(filter_: Any) -> str:
     if kinds[0] in update_kinds(filter_):
         raise ValueError(f"{name} both predicts and updates with {kinds[0]!r}")
     return kinds[0]
+
+
+def corrects_itself(filter_: Any) -> bool:
+    """Whether ``filter_`` declares that it works without an update method."""
+    return bool(getattr(filter_, "corrects_itself", False))

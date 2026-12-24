@@ -104,7 +104,7 @@ def test_estimate_driven_control_needs_a_full_pose():
     pose = EstimatedState(np.zeros(3), np.zeros(3), LEVEL)
     state = source.state(0, Sample("e", 1, 0, 0, 0, "world", pose))
     np.testing.assert_allclose(state.body_rates_rad_s, [0, 0, 0.2])  # no bias estimate
-    with pytest.raises(ValueError, match="needs position, velocity, and attitude"):
+    with pytest.raises(ValueError, match="needs velocity|needs position"):
         source.state(
             0, Sample("e", 1, 0, 0, 0, "world", EstimatedState(quaternion_xyzw=LEVEL))
         )

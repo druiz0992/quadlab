@@ -202,6 +202,9 @@ LIST_VALIDATORS: dict[str, ListValidator] = {
 }
 # Two settings are called ``events``, so these are found by their full name.
 LIST_VALIDATORS_BY_NAME: dict[str, ListValidator] = {
+    "config.algorithms.control_estimate_parts": entries.validate_estimate_parts,
+    "config.algorithms.sensor_filters.estimator": entries.validate_sensor_filters,
+    "config.algorithms.sensor_filters.control": entries.validate_control_filters,
     "config.race.opponents": entries.validate_race_opponents,
     "config.motors.faults.events": entries.validate_motor_fault_events,
     "config.sensors.imu.faults.events": entries.validate_imu_fault_events,

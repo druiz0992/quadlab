@@ -31,14 +31,14 @@ from this page.
 
 ### Control
 
-- An integral term against steady wind.
 - Flying on with a dead motor, by giving up yaw.
 - An acro controller for flips and rolls, also for real drone racing.
 - Damping a swinging payload.
 - Quadplane: less overshoot in transition and return, combined height and speed
   control (TECS), and coordinated turns.
-- A helper that turns a wanted force and torque into rotor thrusts, and reports
-  what could not be reached.
+- Controllers that use sensors directly, such as distance or lidar: today they get
+  only the state.
+- Your own mission types: today the list is fixed.
 - Checked options for plug-ins: today each plug-in checks its own.
 
 ### Drones
@@ -111,6 +111,8 @@ This is good enough for now. Two larger steps are possible:
 ### Other
 
 - Keyboard flight in lockstep.
+- Fewer places to change when adding a new kind of sensor (about ten today), and one
+  shared mission loop for drones and cars.
 - Setting values on the command line (`--set key=value`), as `robotlab-replay`
   already can.
 - A generated reference of the plug-in classes.

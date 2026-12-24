@@ -183,7 +183,7 @@ def test_external_forces_disabled_publish_nothing():
 def test_control_state_truth_estimate_and_stale():
     truth = object()
     assert control_state(None, None, 0, 5.0, 0.1, truth) is truth
-    source = SimpleNamespace(state=lambda now, latest: None)
+    source = SimpleNamespace(state=lambda now, latest, truth: None)
     runner = SimpleNamespace(latest_estimate=None)
     assert control_state(source, runner, 0, 0.05, 0.1, truth) is None  # start-up
     with pytest.raises(StaleEstimate):
