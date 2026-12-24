@@ -405,11 +405,17 @@ robotlab --edit --render-sensors --output outputs/editor
 3. Fly it with `--world worlds/my-world.sdf`.
 
 Keep the world named `robotlab`, the drone named `drone`, and its plugins and
-topics intact. The world must not come from a lockstep run: `--world` flies
-in real time, and rejects a lockstep world with an error. `--world` uses the
-SDF without regenerating; `--drone` and
+topics intact. `--world` uses the SDF without regenerating; `--drone` and
 `--keyboard` are rejected with saved worlds. Without `--world`,
 each run regenerates `<output>/world.sdf`.
+
+`--world` flies in real time with Gazebo's own flight controller. It rejects
+these worlds with an error:
+
+- made for lockstep: the simulation would stand still;
+- made with `--control-mode rotor-thrust` or `--keyboard`: they have no
+  flight controller, so the drone would fall;
+- without a drone, such as a car race.
 
 ### Terrain (`terrain` in a scene)
 

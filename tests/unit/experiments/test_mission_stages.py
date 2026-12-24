@@ -17,7 +17,11 @@ from robotlab.experiments.harness.algorithms import StaleEstimate
 from robotlab.experiments.run import GazeboConfig, run
 from robotlab.experiments.multirotor.keyboard_flight import apply_keyboard_effects
 from robotlab.experiments.multirotor.rotor_mission import RotorMission, control_state
-from robotlab.experiments.common.run_setup import prepare_world, validate_run
+from robotlab.experiments.common.run_setup import (
+    check_saved_world,
+    prepare_world,
+    validate_run,
+)
 from robotlab.experiments.common.exit_reason import final_exit_reason
 from robotlab.experiments.multirotor.vehicle_forces import ExternalForces
 from robotlab.simulation.aerodynamics import quadratic_body_drag_world
@@ -75,28 +79,49 @@ def test_validate_run_rejects_conflicts(args, sections, has_source, message):
         validate_run(args, settings(**sections), has_source)
 
 
-LOCKSTEP_WORLD = """<sdf><world name="robotlab">
-<plugin filename="robotlab-lockstep" name="robotlab::Lockstep"/>
-</world></sdf>"""
+def saved_world(folder, **options) -> GazeboConfig:
+    """Generate a world with ``options``; return the run that opens it."""
+    generated = folder / "generated"
+    run(GazeboConfig(generate_only=True, output=str(generated), **options))
+    world, output = generated / "world.sdf", folder / "out"
+    return GazeboConfig(world=str(world), output=str(output), headless=True)
 
 
-def test_saved_lockstep_world_is_rejected_before_anything_is_written(tmp_path):
-    world, output = tmp_path / "saved.sdf", tmp_path / "out"
-    world.write_text(LOCKSTEP_WORLD)
-    args = GazeboConfig(world=str(world), output=str(output), headless=True)
-    with pytest.raises(ValueError, match="was generated for lockstep"):
+@pytest.mark.parametrize(
+    "options, message",
+    [
+        (dict(drone="configs/control/lockstep.json"), "generated for lockstep"),
+        (dict(control_mode="rotor-thrust"), "no flight controller"),
+        (dict(robot="rover"), "generated for lockstep|no model named 'drone'"),
+    ],
+)
+def test_unflyable_saved_world_is_rejected_first(
+    tmp_path, monkeypatch, options, message
+):
+    # The result must not depend on whether the lockstep plugin is built.
+    monkeypatch.setattr(
+        "robotlab.simulation.gazebo.plugins.lockstep_plugin_available", lambda: True
+    )
+    args = saved_world(tmp_path, **options)
+    with pytest.raises(ValueError, match=message):
         run(args)
-    assert not output.exists()
+    assert not (tmp_path / "out").exists()
     # Editing is fine: the world stays paused.
-    config = load_drone_config()
-    assert prepare_world(replace(args, edit=True), config, False).world == world
+    prepared = prepare_world(replace(args, edit=True), load_drone_config(), False)
+    assert str(prepared.world) == args.world
 
 
-def test_other_saved_worlds_are_used_as_they_are(tmp_path):
+def test_normal_saved_world_is_used_as_it_is(tmp_path):
+    args = saved_world(tmp_path)
+    prepared = prepare_world(args, load_drone_config(), False)
+    assert str(prepared.world) == args.world
+
+
+def test_saved_world_without_a_drone_is_rejected(tmp_path):
     world = tmp_path / "saved.sdf"
-    world.write_text(LOCKSTEP_WORLD.replace("robotlab::Lockstep", "gz::sim::Physics"))
-    args = GazeboConfig(world=str(world), output=str(tmp_path / "out"))
-    assert prepare_world(args, load_drone_config(), False).world == world
+    world.write_text('<sdf><world name="robotlab"/></sdf>')
+    with pytest.raises(ValueError, match="no model named 'drone'"):
+        check_saved_world(world)
 
 
 # vehicle_forces -------------------------------------------------------------

@@ -21,6 +21,9 @@ from ...simulation.gazebo.world import build_world, load_scene, scene_terrain
 from ...simulation.randomization import randomize_config
 from ...simulation.terrain import Terrain
 
+# Gazebo's own flight controller, in worlds for velocity mode (vehicle.py).
+VELOCITY_CONTROLLER = "gz::sim::systems::MulticopterVelocityControl"
+
 
 @dataclass(frozen=True)
 class RunMode:
@@ -113,7 +116,7 @@ def prepare_world(
     ValueError before writing anything if that world cannot be flown.
     """
     if args.world and not args.edit:
-        reject_lockstep_world(Path(args.world))
+        check_saved_world(Path(args.world))
     # Gazebo simulates the true (possibly randomized) vehicle; everything
     # algorithm-side keeps the nominal configuration.
     true_config, draws = randomize(config)
@@ -135,20 +138,36 @@ def prepare_world(
     return PreparedWorld(true_config, draws, output, scene, terrain, world)
 
 
-def reject_lockstep_world(world: Path) -> None:
-    """Raise ValueError for a saved world that was generated for lockstep.
+def check_saved_world(world: Path) -> None:
+    """Raise ValueError if ``--world`` cannot fly this saved world.
 
-    Its lockstep plugin holds Gazebo at every step until Python allows the
-    next one. Runs with ``--world`` are in real time and never do that, so
-    the simulation would stand still.
+    These runs are in real time, and Gazebo's own flight controller follows
+    the waypoint. So the world needs:
+
+    - no lockstep plugin: it holds Gazebo at every step until Python allows
+      the next one, and the simulation would stand still;
+    - a drone with that flight controller: without it the drone falls.
     """
-    plugins = ET.parse(world).iterfind("./world/plugin")
-    if any(plugin.get("name") == LOCKSTEP_NAME for plugin in plugins):
+    root = ET.parse(world).getroot()
+    if LOCKSTEP_NAME in _plugin_names(root, "./world/plugin"):
         raise ValueError(
             f"{world} was generated for lockstep, and --world runs in real time. "
             "Generate the world again without simulation.lockstep "
             "(for example without --drone configs/control/lockstep.json)"
         )
+    drone = "./world/model[@name='drone']"
+    if root.find(drone) is None:
+        raise ValueError(f"{world} has no model named 'drone'; --world only flies one")
+    if VELOCITY_CONTROLLER not in _plugin_names(root, f"{drone}/plugin"):
+        raise ValueError(
+            f"{world} has no flight controller, so the drone would fall. "
+            "Generate the world again without --control-mode rotor-thrust "
+            "or --keyboard"
+        )
+
+
+def _plugin_names(root: ET.Element, path: str) -> set[str | None]:
+    return {plugin.get("name") for plugin in root.iterfind(path)}
 
 
 def write_resolved_config(
