@@ -405,7 +405,9 @@ robotlab --edit --render-sensors --output outputs/editor
 3. Fly it with `--world worlds/my-world.sdf`.
 
 Keep the world named `robotlab`, the drone named `drone`, and its plugins and
-topics intact. `--world` uses the SDF without regenerating; `--drone` and
+topics intact. The world must not come from a lockstep run: `--world` flies
+in real time, and rejects a lockstep world with an error. `--world` uses the
+SDF without regenerating; `--drone` and
 `--keyboard` are rejected with saved worlds. Without `--world`,
 each run regenerates `<output>/world.sdf`.
 

@@ -14,10 +14,10 @@ import pytest
 
 from robotlab.control.manual import FlightCommand
 from robotlab.experiments.harness.algorithms import StaleEstimate
-from robotlab.experiments.run import GazeboConfig
+from robotlab.experiments.run import GazeboConfig, run
 from robotlab.experiments.multirotor.keyboard_flight import apply_keyboard_effects
 from robotlab.experiments.multirotor.rotor_mission import RotorMission, control_state
-from robotlab.experiments.common.run_setup import validate_run
+from robotlab.experiments.common.run_setup import prepare_world, validate_run
 from robotlab.experiments.common.exit_reason import final_exit_reason
 from robotlab.experiments.multirotor.vehicle_forces import ExternalForces
 from robotlab.simulation.aerodynamics import quadratic_body_drag_world
@@ -73,6 +73,30 @@ def test_validate_run_reports_mode():
 def test_validate_run_rejects_conflicts(args, sections, has_source, message):
     with pytest.raises(ValueError, match=message):
         validate_run(args, settings(**sections), has_source)
+
+
+LOCKSTEP_WORLD = """<sdf><world name="robotlab">
+<plugin filename="robotlab-lockstep" name="robotlab::Lockstep"/>
+</world></sdf>"""
+
+
+def test_saved_lockstep_world_is_rejected_before_anything_is_written(tmp_path):
+    world, output = tmp_path / "saved.sdf", tmp_path / "out"
+    world.write_text(LOCKSTEP_WORLD)
+    args = GazeboConfig(world=str(world), output=str(output), headless=True)
+    with pytest.raises(ValueError, match="was generated for lockstep"):
+        run(args)
+    assert not output.exists()
+    # Editing is fine: the world stays paused.
+    config = load_drone_config()
+    assert prepare_world(replace(args, edit=True), config, False).world == world
+
+
+def test_other_saved_worlds_are_used_as_they_are(tmp_path):
+    world = tmp_path / "saved.sdf"
+    world.write_text(LOCKSTEP_WORLD.replace("robotlab::Lockstep", "gz::sim::Physics"))
+    args = GazeboConfig(world=str(world), output=str(tmp_path / "out"))
+    assert prepare_world(args, load_drone_config(), False).world == world
 
 
 # vehicle_forces -------------------------------------------------------------

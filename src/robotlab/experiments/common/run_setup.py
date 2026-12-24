@@ -11,10 +11,12 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 from typing import Any
+import xml.etree.ElementTree as ET
 
 import numpy as np
 
 from ...simulation.gazebo.config import DroneConfig
+from ...simulation.gazebo.plugins import LOCKSTEP_NAME
 from ...simulation.gazebo.world import build_world, load_scene, scene_terrain
 from ...simulation.randomization import randomize_config
 from ...simulation.terrain import Terrain
@@ -107,8 +109,11 @@ def prepare_world(
     """Draw the true vehicle, build (or reuse) the world, record the config.
 
     Creates the output directory. Generated worlds also get
-    ``drone-resolved.json``; a given ``--world`` is used as is.
+    ``drone-resolved.json``; a given ``--world`` is used as is. Raises
+    ValueError before writing anything if that world cannot be flown.
     """
+    if args.world and not args.edit:
+        reject_lockstep_world(Path(args.world))
     # Gazebo simulates the true (possibly randomized) vehicle; everything
     # algorithm-side keeps the nominal configuration.
     true_config, draws = randomize(config)
@@ -128,6 +133,22 @@ def prepare_world(
         )
         write_resolved_config(output, config, true_config, draws)
     return PreparedWorld(true_config, draws, output, scene, terrain, world)
+
+
+def reject_lockstep_world(world: Path) -> None:
+    """Raise ValueError for a saved world that was generated for lockstep.
+
+    Its lockstep plugin holds Gazebo at every step until Python allows the
+    next one. Runs with ``--world`` are in real time and never do that, so
+    the simulation would stand still.
+    """
+    plugins = ET.parse(world).iterfind("./world/plugin")
+    if any(plugin.get("name") == LOCKSTEP_NAME for plugin in plugins):
+        raise ValueError(
+            f"{world} was generated for lockstep, and --world runs in real time. "
+            "Generate the world again without simulation.lockstep "
+            "(for example without --drone configs/control/lockstep.json)"
+        )
 
 
 def write_resolved_config(

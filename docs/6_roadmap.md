@@ -131,7 +131,6 @@ document and update the status below.
 | Speed 1: cheaper Rerun recording, and `GazeboRerunRecorder` split into small views | Implemented 2026-12-24 ([2 Simulation](2_simulation.md#viewing)): the recorder's time in a 40 s drone run with the EKF fell from 7 s to 2 s; every graph sample is kept |
 | Speed 2: measure again after speed 1, and stop if it is good enough | Measured 2026-12-24, three runs each (1.0 = real time): race with 3 kinematic opponents 1.13× → 1.25×, with 3 dynamic ones 0.85× → 0.90×. Good enough for the default (kinematic) race |
 | Speed 3: run Gazebo inside the Python process (`gz.sim8` bindings), without messages between two programs | Not planned now (2026-12-24): a large rewrite of sensor input and commands. Worth it for many dynamic opponents or reinforcement learning. Most waiting is on messages: Gazebo alone simulates 40 s in about 0.5 s, a full run takes about 10 s |
-| Clear error when a world generated for lockstep is opened with `--world` (today: "run ended early") | Proposed (found 2026-12-24) |
 | Short "Sensors and noise assumptions" section for plug-in authors, and an optional per-sensor `datasheet` (`context.sensors[kind].datasheet`) with a covariance helper | Proposed (review 2026-10-22; datasheet is a schema addition, needs approval) |
 | Generated API reference for the plug-in contract (context, samples, protocols) | Proposed (review 2026-10-22) |
 
