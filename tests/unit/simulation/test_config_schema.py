@@ -11,7 +11,7 @@ import pytest
 
 from robotlab.simulation.gazebo.config import DEFAULTS, load_drone_config, schema
 from robotlab.simulation.gazebo.config.defaults import FREE_FORM_KEYS
-from robotlab.simulation.gazebo.config.run_checks import CHECKS
+from robotlab.simulation.gazebo.config.run_checks import CHECKS, check_mission
 
 
 def settings(tree: dict[str, Any], prefix: str = "config") -> Iterator[tuple[str, Any]]:
@@ -70,3 +70,19 @@ def test_checks_are_listed_once_and_accept_the_defaults() -> None:
     data = load_drone_config().data
     for check in CHECKS:
         check(data)
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"type": "loop"}, "mission.type"),
+        ({"type": "waypoints"}, "waypoints_m"),
+        ({"type": "figure_eight", "yaw_mode": "path"}, "yaw_mode fixed only"),
+        ({"axis": "w"}, "mission.axis"),
+        ({"frequency_start_hz": 2.0, "frequency_end_hz": 1.0}, "frequency_end_hz"),
+    ],
+)
+def test_bad_missions_are_rejected(changes: dict[str, Any], message: str) -> None:
+    mission = DEFAULTS["mission"] | changes
+    with pytest.raises(ValueError, match=message):
+        check_mission({"mission": mission})

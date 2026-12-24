@@ -6,6 +6,7 @@ problem. To add a check, write a function and add it to ``CHECKS``.
 
 from collections.abc import Callable
 
+from ....core.health import HealthThresholds
 from ...fixed_wing import DEFAULT_COEFFICIENTS
 from ..plugins import BARRIERS
 from ..stepping import steps_per_period
@@ -13,6 +14,21 @@ from . import sensor_checks, vehicle_checks
 from .primitives import Settings, number
 
 MAX_LATENCY_S = 0.5
+# ``mission.type``; control/references.py builds the path for each type.
+MISSION_TYPES = (
+    "none",
+    "hold",
+    "step",
+    "waypoints",
+    "circle",
+    "figure_eight",
+    "chirp",
+    "doublet",
+)
+# ``algorithms.record_bus``; experiments/harness/replay_log.py records them.
+RECORD_MODES = ("off", "light", "all")
+# ``failsafe.low_battery.action``; done by experiments/multirotor/failsafe.py.
+LOW_BATTERY_ACTIONS = ("warn", "land", "return_and_land")
 
 
 def check_wind(data: Settings) -> None:
@@ -93,15 +109,24 @@ def check_wing_coefficients(data: Settings) -> None:
 
 def check_mission(data: Settings) -> None:
     """Mission type and the settings that type needs."""
-    from ....control.references import validate_mission
-
-    validate_mission(data["mission"])
+    mission = data["mission"]
+    kind = mission["type"]
+    if kind not in MISSION_TYPES:
+        raise ValueError(f"mission.type must be one of {MISSION_TYPES}")
+    if mission["yaw_mode"] not in ("fixed", "path"):
+        raise ValueError("mission.yaw_mode must be fixed or path")
+    if mission["axis"] not in ("x", "y", "z"):
+        raise ValueError("mission.axis must be x, y, or z")
+    if kind == "waypoints" and not mission["waypoints_m"]:
+        raise ValueError("mission type waypoints needs waypoints_m")
+    if kind == "figure_eight" and mission["yaw_mode"] == "path":
+        raise ValueError("figure_eight supports yaw_mode fixed only")
+    if mission["frequency_end_hz"] < mission["frequency_start_hz"]:
+        raise ValueError("mission chirp frequency_end_hz must be >= frequency_start_hz")
 
 
 def check_health(data: Settings) -> None:
     """Limits used to decide whether a run went wrong."""
-    from ....evaluation.health import HealthThresholds
-
     HealthThresholds.from_settings(data["health"])
 
 
@@ -113,8 +138,6 @@ def check_lockstep_barrier(data: Settings) -> None:
 
 def check_algorithms(data: Settings) -> None:
     """Recording mode, and which state the controller receives."""
-    from ....experiments.harness.replay_log import RECORD_MODES
-
     algorithms = data["algorithms"]
     if algorithms["record_bus"] not in RECORD_MODES:
         raise ValueError(f"algorithms.record_bus must be one of {RECORD_MODES}")
@@ -126,13 +149,11 @@ def check_algorithms(data: Settings) -> None:
 
 def check_failsafe(data: Settings) -> None:
     """Low-battery action; it warns first and lands later."""
-    from ....experiments.multirotor.failsafe import ACTIONS
-
     failsafe = data["failsafe"]["low_battery"]
     if not failsafe["enabled"]:
         return
-    if failsafe["action"] not in ACTIONS:
-        raise ValueError(f"failsafe action must be one of {ACTIONS}")
+    if failsafe["action"] not in LOW_BATTERY_ACTIONS:
+        raise ValueError(f"failsafe action must be one of {LOW_BATTERY_ACTIONS}")
     if not data["battery"]["enabled"]:
         raise ValueError("failsafe.low_battery requires battery.enabled")
     if failsafe["land_remaining_pct"] > failsafe["warn_remaining_pct"]:

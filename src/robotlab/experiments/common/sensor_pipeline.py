@@ -73,7 +73,7 @@ from ...sensors.gnss.multipath import GpsMultipath
 from ...sensors.optical_flow import OpticalFlowModel
 from ...sensors.imu.vibration import AccelerometerVibration
 from ...simulation.aerodynamics import hover_induced_velocity
-from ...simulation.battery import BatteryState
+from ...core.battery import BatteryState
 from ...simulation.gazebo.config import sensor_fingerprint
 from ...simulation.gazebo.messages import timestamp_ns, vector, with_timestamp_ns
 from ...simulation.gazebo.vehicle import ROTOR_VELOCITY_SLOWDOWN

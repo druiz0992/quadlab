@@ -33,16 +33,6 @@ from typing import Any, Protocol
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-MISSION_TYPES = (
-    "none",
-    "hold",
-    "step",
-    "waypoints",
-    "circle",
-    "figure_eight",
-    "chirp",
-    "doublet",
-)
 AXES = {"x": 0, "y": 1, "z": 2}
 
 
@@ -336,7 +326,8 @@ def build_reference(mission: Mapping[str, Any], start_m: ArrayLike) -> Reference
     """Reference for the validated ``mission`` section; None for ``none``.
 
     ``start_m`` is where the mission begins (the vehicle's position when it
-    starts), used by ``waypoints`` as its first point.
+    starts), used by ``waypoints`` as its first point. Raises ValueError for
+    an unknown type.
     """
     kind = mission["type"]
     yaw = math.radians(mission["yaw_deg"])
@@ -374,30 +365,13 @@ def build_reference(mission: Mapping[str, Any], start_m: ArrayLike) -> Reference
             mission["duration_s"],
             yaw,
         )
-    return Doublet(
-        center,
-        mission["axis"],
-        mission["amplitude_m"],
-        mission["pulse_s"],
-        mission["step_time_s"],
-        yaw,
-    )
-
-
-def validate_mission(mission: Mapping[str, Any]) -> None:
-    """Cross-field checks beyond the generic config validation."""
-    kind = mission["type"]
-    if kind not in MISSION_TYPES:
-        raise ValueError(f"mission.type must be one of {MISSION_TYPES}")
-    if mission["yaw_mode"] not in ("fixed", "path"):
-        raise ValueError("mission.yaw_mode must be fixed or path")
-    if mission["axis"] not in AXES:
-        raise ValueError("mission.axis must be x, y, or z")
-    if kind == "waypoints" and not mission["waypoints_m"]:
-        raise ValueError("mission type waypoints needs waypoints_m")
-    if kind == "figure_eight" and mission["yaw_mode"] == "path":
-        raise ValueError("figure_eight supports yaw_mode fixed only")
-    if mission["frequency_end_hz"] < mission["frequency_start_hz"]:
-        raise ValueError("mission chirp frequency_end_hz must be >= frequency_start_hz")
-    if type(mission["laps"]) is not int:
-        raise ValueError("mission.laps must be an integer")
+    if kind == "doublet":
+        return Doublet(
+            center,
+            mission["axis"],
+            mission["amplitude_m"],
+            mission["pulse_s"],
+            mission["step_time_s"],
+            yaw,
+        )
+    raise ValueError(f"No reference for mission.type {kind!r}")

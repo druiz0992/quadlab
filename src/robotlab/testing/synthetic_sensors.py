@@ -433,7 +433,7 @@ class BatterySynthesizer:
         self._current_a = inputs.battery_current_a
 
     def sample(self, sim_time_ns: int, truth: TruthPoint) -> Any | None:
-        from ..simulation.battery import BatteryState
+        from ..core.battery import BatteryState
 
         b, current = self._battery, self._current_a
         used_ah = current * sim_time_ns * 1e-9 / 3600

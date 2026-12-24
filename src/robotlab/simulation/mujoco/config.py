@@ -35,7 +35,6 @@ from ..gazebo.config import (
     stream_timing,
 )
 from ..wheeled.config import MUJOCO_KINDS
-from ...control.legged import CONTROL_STATE_SOURCES
 
 BUILTIN_PREFIX = "builtin:"
 ASSETS_DIR = Path(__file__).parent / "assets"
@@ -43,6 +42,8 @@ BUILTIN_MODELS = {"test_biped": ASSETS_DIR / "test_biped.xml"}
 
 # Sensor streams a biped publishes on the sensor bus (sensors/bus/__init__.py).
 BIPED_STREAMS = ("imu", "joint_encoders")
+# ``algorithms.control_state_source`` (explained in BIPED_DEFAULTS).
+CONTROL_STATE_SOURCES = ("truth", "sensors")
 
 BIPED_DEFAULTS: dict[str, Any] = {
     "robot": {"kind": "biped"},

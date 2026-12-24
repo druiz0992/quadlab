@@ -14,9 +14,8 @@ from robotlab.control.references import (
     Waypoints,
     build_reference,
     minimum_jerk,
-    validate_mission,
 )
-from robotlab.simulation.gazebo.config import load_drone_config
+from robotlab.simulation.gazebo.config import MISSION_TYPES, load_drone_config
 
 
 def numeric_derivative(reference, t, h=1e-5):
@@ -111,9 +110,10 @@ def test_chirp_frequency_sweeps_linearly():
     assert chirp.sample(11).position_m[0] == 0
 
 
-def test_mission_validation():
-    with pytest.raises(ValueError, match="waypoints_m"):
-        validate_mission(mission(type="waypoints"))
-    with pytest.raises(ValueError, match="type"):
-        validate_mission(mission(type="loop"))
-    assert build_reference(mission(), [0, 0, 1]) is None
+def test_build_reference_covers_every_mission_type():
+    for kind in MISSION_TYPES:
+        settings = mission(type=kind, waypoints_m=[[1, 0, 1]])
+        reference = build_reference(settings, [0, 0, 1])
+        assert (reference is None) == (kind == "none")
+    with pytest.raises(ValueError, match="loop"):
+        build_reference(mission(type="loop"), [0, 0, 1])

@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from robotlab.sensors.battery_monitor import BatteryMonitor
-from robotlab.simulation.battery import BatteryState
+from robotlab.core.battery import BatteryState
 from robotlab.simulation.gazebo.config import load_drone_config
 
 MS = 1_000_000

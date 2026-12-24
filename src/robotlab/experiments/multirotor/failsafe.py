@@ -22,8 +22,6 @@ from numpy.typing import ArrayLike
 
 from ...control.manual import FlightCommand
 
-ACTIONS = ("warn", "land", "return_and_land")
-
 
 class BatteryFailsafe:
     """State machine producing override commands and events."""

@@ -29,11 +29,14 @@ from .derived import (
 from .layers import ConfigPaths, merge, read_layers, requested_robot_kind
 from .loader import DroneConfig, load_drone_config
 from .primitives import number
+from .run_checks import MISSION_TYPES, RECORD_MODES
 
 __all__ = [
     "ConfigPaths",
     "DEFAULTS",
     "DroneConfig",
+    "MISSION_TYPES",
+    "RECORD_MODES",
     "WORLD_ELEVATION_M",
     "load_drone_config",
     "merge",

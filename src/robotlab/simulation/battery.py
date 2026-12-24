@@ -20,11 +20,12 @@ Not modelled: ageing, relaxation (RC) dynamics, and cell imbalance. These are pl
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
 import math
 from typing import Any
 
 import numpy as np
+
+from ..core.battery import BatteryState
 
 # Typical LiPo open-circuit voltage per cell versus state of charge.
 _LIPO_SOC = np.array([0.0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0])
@@ -32,19 +33,6 @@ _LIPO_OCV_V = np.array(
     [3.27, 3.61, 3.69, 3.73, 3.77, 3.79, 3.82, 3.87, 3.92, 3.97, 4.10, 4.20]
 )
 FULL_CELL_VOLTAGE_V = 4.2
-
-
-@dataclass(frozen=True)
-class BatteryState:
-    """Instantaneous pack state after the latest update."""
-
-    soc: float  # State of charge, 0 (empty) to 1 (full)
-    open_circuit_v: float
-    terminal_v: float  # Loaded voltage seen by the motors
-    current_a: float
-    power_w: float  # Electrical power drawn
-    energy_used_wh: float
-    temperature_c: float = 25.0
 
 
 class Battery:

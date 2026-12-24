@@ -28,10 +28,10 @@ from numpy.typing import ArrayLike
 from ...core.algorithms import AlgorithmContext
 from ...core.measurements import EstimatedState, Sample
 from ...core.serialization import encode
+from ...simulation.gazebo.config import RECORD_MODES
 
 FORMAT = "robotlab-replay"
 VERSION = 1
-RECORD_MODES = ("off", "light", "all")
 HEAVY_STREAMS = frozenset({"camera", "lidar"})
 
 

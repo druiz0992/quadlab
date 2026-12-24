@@ -51,7 +51,7 @@ src/robotlab/
 │                           #   commands, JSON codec (serialization.py), wheel commands
 │                           #   (wheeled.py), wheeled vehicle properties
 │                           #   (wheeled_vehicle.py), joint targets and legged properties
-│                           #   (legged.py)
+│                           #   (legged.py), battery state, run-health limits
 ├── sensors/                # Sensor models, by sensor; Gazebo decoding (gazebo.py)
 │   ├── bus/                # Sensor bus (delivery delay, clock offsets) and streams
 │   ├── imu/                # Errors, imperfections (saturation, timing), temperature,
@@ -182,15 +182,22 @@ outputs/                    # Generated worlds, recordings, telemetry (not commi
 
 ## Responsibilities and dependencies
 
-| Package | Responsibility |
-| --- | --- |
-| cli | Parse arguments and invoke experiments; nothing else |
-| core | Frame conventions, gravity, shared immutable types |
-| sensors | Describe, decode, or perturb measurements; never estimate |
-| estimation / control / perception / planning / rl | Numerical algorithms, independent of Gazebo, Rerun, GUI, CLI, and processes |
-| simulation | Simulator-specific state, configuration, SDF, and transport adapters |
-| experiments | Connect simulator, algorithms, and recording; may depend on all layers |
-| visualization | Observe and record data; never decide commands or run algorithms |
+| Package | Responsibility | May import |
+| --- | --- | --- |
+| core | Frame conventions, gravity, small types shared by other packages | nothing |
+| sensors | Describe, decode, or perturb measurements; never estimate | core |
+| estimation / control / perception / planning / rl | Numerical algorithms, independent of Gazebo, Rerun, GUI, CLI, and processes | core, sensors |
+| simulation | Simulator-specific state, settings, SDF, and transport adapters | core, sensors |
+| evaluation | Score runs against the simulator's true state | core, control, simulation |
+| visualization | Observe and record data; never decide commands or run algorithms | core, sensors, control, simulation |
+| experiments | Connect simulator, algorithms, and recording | everything except cli |
+| testing | Check plug-ins and run test scenarios | everything except cli, visualization, and the empty packages |
+| cli | Parse arguments and start experiments; nothing else | simulation, experiments, testing |
+
+`tests/unit/test_import_directions.py` checks the last column. For example,
+importing `simulation` in a controller makes it fail, because the controller
+would then only work with a simulator. If two packages need the same type,
+put it in the lower one, often `core`.
 
 - Gazebo SDF includes native plugins (motors, velocity controller, sensors).
   These are simulator features, not RobotLab Python algorithms.

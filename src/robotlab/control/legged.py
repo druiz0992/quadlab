@@ -30,8 +30,6 @@ from numpy.typing import NDArray
 from ..core.legged import JointTargets
 from ..core.measurements import ImuReading, Sample, JointStateReading
 
-CONTROL_STATE_SOURCES = ("truth", "sensors")
-
 
 @dataclass(frozen=True)
 class TrunkState:

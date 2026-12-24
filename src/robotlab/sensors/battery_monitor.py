@@ -21,7 +21,7 @@ from typing import Any
 
 import numpy as np
 
-from ..simulation.battery import BatteryState
+from ..core.battery import BatteryState
 from ..core.measurements import BatteryReading
 
 
