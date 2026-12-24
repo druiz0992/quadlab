@@ -60,7 +60,7 @@ noise-light: passing says the plug-in fits the harness, not that it is a
 good algorithm; judge that with Gazebo runs and ``robotlab-replay``.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 import json
 from typing import Any, cast
@@ -277,7 +277,12 @@ def run_estimator(
     """
     debug_entries = [0]
 
-    def log(name, sim_time_ns, values, labels=None):
+    def log(
+        name: str,
+        sim_time_ns: int,
+        values: Sequence[float],
+        labels: Sequence[str] | None = None,
+    ) -> None:
         try:
             validate_debug_entry(name, sim_time_ns, values, labels)
         except ValueError as error:
@@ -415,7 +420,13 @@ def check_controller(
     return report
 
 
-def _run_controller(factory, options, vehicle, seconds, probe_reference=False):
+def _run_controller(
+    factory: Callable[..., Any],
+    options: Mapping[str, Any],
+    vehicle: DroneProperties | None,
+    seconds: float,
+    probe_reference: bool = False,
+) -> Any:
     context = synthetic_context(vehicle=vehicle)
     controller = factory(context, dict(options))
     properties = context.vehicle
@@ -439,7 +450,7 @@ def _run_controller(factory, options, vehicle, seconds, probe_reference=False):
     setpoint = controller.setpoint_m
     _fail(
         setpoint is None
-        or (np.shape(setpoint) == (3,) and np.all(np.isfinite(setpoint))),
+        or (np.shape(setpoint) == (3,) and bool(np.all(np.isfinite(setpoint)))),
         "setpoint_m must be None or three finite numbers",
     )
     controller.allow_landing()
@@ -479,7 +490,9 @@ def _check_tracking_reference(controller: Any, state: ControlState) -> None:
     _fail(all(values), "tracking_reference must give finite 3-vectors and yaw")
 
 
-def _check_thrust(thrust: np.ndarray, properties: DroneProperties, controller) -> None:
+def _check_thrust(
+    thrust: np.ndarray, properties: DroneProperties, controller: Any
+) -> None:
     rotors = len(properties.rotors)
     _fail(
         thrust.shape == (rotors,),
@@ -539,7 +552,11 @@ def _wheeled_probes(properties: WheeledProperties) -> list[tuple[Any, Any]]:
     return probes
 
 
-def _run_wheeled(factory, options, properties) -> tuple[list[WheelCommands], Any]:
+def _run_wheeled(
+    factory: Callable[..., Any],
+    options: Mapping[str, Any],
+    properties: WheeledProperties,
+) -> tuple[list[WheelCommands], Any]:
     controller = factory(synthetic_context(wheeled=properties), dict(options))
     commands = []
     for index, (state, request) in enumerate(_wheeled_probes(properties)):
@@ -663,7 +680,11 @@ def _legged_probes(properties: LeggedProperties) -> list[tuple[Any, Any]]:
     return probes
 
 
-def _run_legged(factory, options, properties) -> tuple[list[JointTargets], Any]:
+def _run_legged(
+    factory: Callable[..., Any],
+    options: Mapping[str, Any],
+    properties: LeggedProperties,
+) -> tuple[list[JointTargets], Any]:
     controller = factory(legged_context(properties), dict(options))
     commands = []
     for index, (state, request) in enumerate(_legged_probes(properties)):

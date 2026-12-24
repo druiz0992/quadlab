@@ -154,7 +154,7 @@ class QuadplaneController:
     # -- RotorController contract -------------------------------------------------
 
     @property
-    def setpoint_m(self):
+    def setpoint_m(self) -> NDArray[np.float64] | None:
         return self.hover.target
 
     def allow_landing(self) -> None:

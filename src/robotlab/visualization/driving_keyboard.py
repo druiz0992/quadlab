@@ -5,6 +5,8 @@ Reports held keys (``poll_keys``) and one-shot presses (``drain_presses``);
 keyboard hooks: only keys pressed while this window has focus count.
 """
 
+from typing import Any
+
 # Keys held for continuous input, and keys that act once per press.
 HELD_KEYS = frozenset({"Up", "Down", "Left", "Right", "space"})
 PRESS_KEYS = frozenset({"1", "2", "3", "h"})
@@ -63,10 +65,10 @@ class DrivingKeyboardWindow:
         self.root.after_idle(self.root.focus_set)
 
     @staticmethod
-    def _key(event) -> str:
+    def _key(event: Any) -> str:
         return event.keysym if len(event.keysym) > 1 else event.keysym.lower()
 
-    def _press(self, event) -> None:
+    def _press(self, event: Any) -> None:
         key = self._key(event)
         if key == "Escape":
             self.close()
@@ -79,7 +81,7 @@ class DrivingKeyboardWindow:
             self.presses.append(key)
             self.keys.add(key)
 
-    def _release(self, event) -> None:
+    def _release(self, event: Any) -> None:
         key = self._key(event)
         if key in self.releases:
             self.root.after_cancel(self.releases.pop(key))
@@ -90,7 +92,7 @@ class DrivingKeyboardWindow:
         self.releases.pop(key, None)
         self.keys.discard(key)
 
-    def _clear(self, event=None) -> None:
+    def _clear(self, event: Any = None) -> None:
         for callback in self.releases.values():
             self.root.after_cancel(callback)
         self.releases.clear()

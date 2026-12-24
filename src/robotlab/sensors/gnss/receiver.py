@@ -41,7 +41,14 @@ from ...core.measurements import GpsHeadingReading, GpsReading, GpsStatus
 from .errors import offset_fix
 
 
-def _gauss_markov(previous, sigma, tau_s, dt_s, rng, size=3):
+def _gauss_markov(
+    previous: NDArray[np.float64],
+    sigma: float | NDArray[np.float64],
+    tau_s: float,
+    dt_s: float,
+    rng: np.random.Generator,
+    size: int = 3,
+) -> NDArray[np.float64]:
     decay = math.exp(-dt_s / tau_s)
     return decay * previous + math.sqrt(1 - decay**2) * sigma * rng.normal(size=size)
 

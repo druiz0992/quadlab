@@ -11,7 +11,9 @@ the robot kind (``--robot`` or ``robot.kind`` in the config layers):
 options of every robot, not only Gazebo ones.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from ..simulation.gazebo.world import WORLD_ELEVATION_M, world_elevation_m
 
@@ -40,7 +42,9 @@ class GazeboConfig:
     recording: bool = True
 
 
-def run(args: GazeboConfig, command_source=None):
+def run(
+    args: GazeboConfig, command_source: Callable[[float], Any] | None = None
+) -> dict[str, Any] | None:
     """Run a mission; optional command_source(sim_time) drives rotor-mode experiments."""
     if args.keyboard and args.edit:
         raise ValueError("--keyboard requires mission mode; omit --edit")
@@ -55,7 +59,7 @@ def run(args: GazeboConfig, command_source=None):
         )
     windows = []
 
-    def open_keyboard():
+    def open_keyboard() -> Any:
         from ..visualization.keyboard import KeyboardWindow
 
         windows.append(KeyboardWindow())
@@ -71,7 +75,11 @@ def run(args: GazeboConfig, command_source=None):
             window.close()
 
 
-def _dispatch(args, open_keyboard, command_source):
+def _dispatch(
+    args: GazeboConfig,
+    open_keyboard: Callable[[], Any] | None,
+    command_source: Callable[[float], Any] | None,
+) -> dict[str, Any] | None:
     """Pick the robot's simulator and mission (see module docs)."""
     from ..simulation.gazebo.config import load_drone_config, requested_robot_kind
 

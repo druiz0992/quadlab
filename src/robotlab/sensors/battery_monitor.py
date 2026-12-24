@@ -45,11 +45,19 @@ class BatteryMonitor:
         self._consumed_mah = 0.0
         self.samples = 0
 
-    def sample(self, sim_time_ns: int, state: BatteryState) -> BatteryReading | None:
-        """Return a reading when a grid time is reached, else None."""
+    def sample(
+        self, sim_time_ns: int, state: BatteryState | None
+    ) -> BatteryReading | None:
+        """Return a reading when a grid time is reached, else None.
+
+        ``state`` may be None (no battery) only while the monitor is off;
+        otherwise raises ValueError.
+        """
         tick = sim_time_ns // self._period_ns
         if not self.enabled or tick <= self._last_tick:
             return None
+        if state is None:
+            raise ValueError("The battery monitor needs a battery model")
         self._last_tick = tick
         voltage = state.terminal_v + self._voltage_std * self._rng.normal()
         current = (

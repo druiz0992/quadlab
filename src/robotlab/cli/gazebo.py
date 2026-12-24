@@ -6,7 +6,7 @@ from ..experiments.run import GazeboConfig, run
 from .common import run_reporting_errors
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(
         description="Gazebo world, flight controller and Rerun recorder"
     )

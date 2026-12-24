@@ -111,7 +111,9 @@ def _sensor_pose(
     return truth.position_m + body.apply(position), body * rotation
 
 
-def _gaussian(section: Mapping[str, Any], rng: np.random.Generator, size: int = 0):
+def _gaussian(
+    section: Mapping[str, Any], rng: np.random.Generator, size: int = 0
+) -> NDArray[np.float64]:
     """Bias plus white noise from a Gazebo-style noise section."""
     shape = () if size == 0 else (size,)
     bias = np.asarray(section["bias"], float)
@@ -198,7 +200,10 @@ class BaroSynthesizer:
     kind = "baro"
 
     def __init__(
-        self, inputs: SynthesisInputs, section: Mapping[str, Any], rng
+        self,
+        inputs: SynthesisInputs,
+        section: Mapping[str, Any],
+        rng: np.random.Generator,
     ) -> None:
         self.period_ns = _period_ns(section["rate_hz"])
         self._mount = _mount(section)
@@ -235,7 +240,10 @@ class MagnetometerSynthesizer:
     kind = "magnetometer"
 
     def __init__(
-        self, inputs: SynthesisInputs, section: Mapping[str, Any], rng
+        self,
+        inputs: SynthesisInputs,
+        section: Mapping[str, Any],
+        rng: np.random.Generator,
     ) -> None:
         self.period_ns = _period_ns(section["rate_hz"])
         self._mount = _mount(section)
@@ -275,7 +283,10 @@ class RangefinderSynthesizer:
     kind = "rangefinder"
 
     def __init__(
-        self, inputs: SynthesisInputs, section: Mapping[str, Any], rng
+        self,
+        inputs: SynthesisInputs,
+        section: Mapping[str, Any],
+        rng: np.random.Generator,
     ) -> None:
         self.period_ns = _period_ns(section["rate_hz"])
         self._mount = _mount(section)
@@ -300,7 +311,10 @@ class LidarSynthesizer:
     kind = "lidar"
 
     def __init__(
-        self, inputs: SynthesisInputs, section: Mapping[str, Any], rng
+        self,
+        inputs: SynthesisInputs,
+        section: Mapping[str, Any],
+        rng: np.random.Generator,
     ) -> None:
         self.period_ns = _period_ns(section["rate_hz"])
         self._mount = _mount(section)
@@ -346,7 +360,10 @@ class CameraSynthesizer:
     kind = "camera"
 
     def __init__(
-        self, inputs: SynthesisInputs, section: Mapping[str, Any], rng
+        self,
+        inputs: SynthesisInputs,
+        section: Mapping[str, Any],
+        rng: np.random.Generator,
     ) -> None:
         lens = section["lens"]
         if lens["type"] != "pinhole" or any(
@@ -515,7 +532,9 @@ SynthesizerBuilder = Callable[
 ]
 
 
-def _seeded(section: Mapping[str, Any], inputs: SynthesisInputs, kind: str):
+def _seeded(
+    section: Mapping[str, Any], inputs: SynthesisInputs, kind: str
+) -> dict[str, Any]:
     """Section with a model seed distinct per scenario seed and kind."""
     from ..sensors.bus import PRIORITY
 

@@ -1,5 +1,6 @@
 """Environment variables of a Gazebo run: private connection, library paths."""
 
+from collections.abc import Mapping
 from collections.abc import MutableMapping
 import os
 import random
@@ -59,7 +60,7 @@ def _udp_port_free(port: int) -> bool:
     return True
 
 
-def gazebo_environment(environ=None):
+def gazebo_environment(environ: Mapping[str, str] | None = None) -> dict[str, str]:
     """Keep Snap IDE libraries out of the system Gazebo process."""
     env = dict(os.environ if environ is None else environ)
     for key in [

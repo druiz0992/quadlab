@@ -5,6 +5,7 @@ Payload types must themselves be immutable (as the measurement contracts are).
 """
 
 from collections import deque
+from collections.abc import Iterable, Iterator
 import threading
 import time
 from typing import Generic, TypeVar
@@ -31,14 +32,14 @@ class StaleSample(RuntimeError):
 
 
 class Subscription(Generic[T]):
-    def __init__(self, channel, capacity, overflow):
+    def __init__(self, channel: "Channel[T]", capacity: int, overflow: str) -> None:
         self._channel, self._capacity, self._overflow = channel, capacity, overflow
-        self._queue = deque()
+        self._queue: deque[Sample[T]] = deque()
         self._closed = False
         self._failed = False
         self.dropped = 0
 
-    def next(self, *, timeout_wall_s=None):
+    def next(self, *, timeout_wall_s: float | None = None) -> Sample[T]:
         if timeout_wall_s is not None and (
             not isinstance(timeout_wall_s, (int, float))
             or not 0 <= timeout_wall_s < float("inf")
@@ -58,42 +59,42 @@ class Subscription(Generic[T]):
                     raise ReadTimeout("No sample before timeout")
                 self._channel._condition.wait(remaining)
 
-    def close(self):
+    def close(self) -> None:
         with self._channel._condition:
             self._closed = True
             self._queue.clear()
             self._channel._subscribers.discard(self)
             self._channel._condition.notify_all()
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[Sample[T]]:
         return self
 
-    def __next__(self):
+    def __next__(self) -> Sample[T]:
         try:
             return self.next()
         except SessionClosed:
             raise StopIteration from None
 
-    def __enter__(self):
+    def __enter__(self) -> "Subscription[T]":
         return self
 
-    def __exit__(self, *exc):
+    def __exit__(self, *exc: object) -> None:
         self.close()
 
 
 class Channel(Generic[T]):
-    def __init__(self, stream_id, payload_type, frame_id):
+    def __init__(self, stream_id: str, payload_type: type[T], frame_id: str) -> None:
         self.stream_id, self.payload_type, self.frame_id = (
             stream_id,
             payload_type,
             frame_id,
         )
         self._condition = threading.Condition()
-        self._subscribers = set()
-        self._latest = None
+        self._subscribers: set[Subscription[T]] = set()
+        self._latest: Sample[T] | None = None
         self._closed = False
 
-    def subscribe(self, *, capacity, overflow="error"):
+    def subscribe(self, *, capacity: int, overflow: str = "error") -> Subscription[T]:
         if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity <= 0:
             raise ValueError("Capacity must be a positive integer")
         if overflow not in {"error", "drop_oldest"}:
@@ -105,7 +106,7 @@ class Channel(Generic[T]):
             self._subscribers.add(subscription)
             return subscription
 
-    def latest(self, *, now_sim_time_ns, max_age_sim_s):
+    def latest(self, *, now_sim_time_ns: int, max_age_sim_s: float) -> Sample[T] | None:
         if not isinstance(now_sim_time_ns, int) or now_sim_time_ns < 0:
             raise ValueError("Simulation time must be nonnegative integer ns")
         if not 0 <= max_age_sim_s < float("inf"):
@@ -122,13 +123,17 @@ class Channel(Generic[T]):
 
 
 class Publisher(Generic[T]):
-    def __init__(self, stream_id, payload_type, *, frame_id, epoch=0):
+    def __init__(
+        self, stream_id: str, payload_type: type[T], *, frame_id: str, epoch: int = 0
+    ) -> None:
         if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 0:
             raise ValueError("Epoch must be a nonnegative integer")
         self.channel = Channel(stream_id, payload_type, frame_id)
         self._epoch, self._sequence = epoch, 0
 
-    def publish(self, payload, *, sim_time_ns, parents=()):
+    def publish(
+        self, payload: T, *, sim_time_ns: int, parents: Iterable[tuple[str, int]] = ()
+    ) -> Sample[T]:
         if (
             isinstance(sim_time_ns, bool)
             or not isinstance(sim_time_ns, int)
@@ -169,7 +174,7 @@ class Publisher(Generic[T]):
             self.channel._condition.notify_all()
             return sample
 
-    def close(self):
+    def close(self) -> None:
         with self.channel._condition:
             self.channel._closed = True
             self.channel._condition.notify_all()

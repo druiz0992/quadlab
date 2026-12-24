@@ -349,7 +349,9 @@ class GroundModel:
             self._box_top = np.zeros(0)
 
     @classmethod
-    def from_scene(cls, scene: Mapping[str, Any], terrain: Terrain | None):
+    def from_scene(
+        cls, scene: Mapping[str, Any], terrain: Terrain | None
+    ) -> "GroundModel":
         """Ground model of a loaded scene (``world.load_scene``)."""
         default, zones = surfaces_from_scene(scene)
         solid = [o for o in scene["obstacles"] if not o.get("visual_only", False)]

@@ -268,7 +268,13 @@ def select_returns(
     return [(beams, nearest), (beams[second], strongest[second])]
 
 
-def _mix(r_own, rho_own, r_other, rho_other, share):
+def _mix(
+    r_own: NDArray[np.float64],
+    rho_own: NDArray[np.float64],
+    r_other: NDArray[np.float64],
+    rho_other: NDArray[np.float64],
+    share: NDArray[np.float64],
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """Power-weighted range and effective reflectivity of a split footprint."""
     with np.errstate(divide="ignore", invalid="ignore"):
         p_own = np.where(np.isfinite(r_own), share * rho_own / r_own**2, 0.0)

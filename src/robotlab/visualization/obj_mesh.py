@@ -105,7 +105,9 @@ def textured_faces(mesh: ObjMesh, tile: NDArray[np.uint8]) -> list[TexturedFace]
     return faces
 
 
-def _face(mesh: ObjMesh, triangles, tile) -> TexturedFace:
+def _face(
+    mesh: ObjMesh, triangles: NDArray[np.int64], tile: NDArray[np.uint8]
+) -> TexturedFace:
     flat = triangles[:, :, :2].reshape(-1, 2)
     unique, inverse = np.unique(flat, axis=0, return_inverse=True)
     uv = mesh.texcoords[unique[:, 1]]

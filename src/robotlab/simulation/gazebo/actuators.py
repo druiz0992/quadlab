@@ -1,11 +1,18 @@
 """Per-rotor thrust boundary; Gazebo still models motor response and forces."""
 
+from typing import Any
+
 import numpy as np
+from numpy.typing import ArrayLike, NDArray
 
-from .properties import DEFAULT_DRONE
+from ..esc import EscModel
+from ..powertrain import Powertrain
+from .properties import DEFAULT_DRONE, DroneProperties
 
 
-def thrust_to_motor_speeds(thrust_n, properties=DEFAULT_DRONE):
+def thrust_to_motor_speeds(
+    thrust_n: ArrayLike, properties: DroneProperties = DEFAULT_DRONE
+) -> NDArray[np.float64]:
     thrust = np.asarray(thrust_n, dtype=float)
     if (
         thrust.shape != (len(properties.rotors),)
@@ -26,7 +33,13 @@ class RotorThrustControl:
     effect to the published speeds (see simulation/powertrain.py).
     """
 
-    def __init__(self, node, properties=DEFAULT_DRONE, powertrain=None, esc=None):
+    def __init__(
+        self,
+        node: Any,
+        properties: DroneProperties = DEFAULT_DRONE,
+        powertrain: Powertrain | None = None,
+        esc: EscModel | None = None,
+    ) -> None:
         from gz.msgs10.actuators_pb2 import Actuators
 
         self.properties = properties
@@ -36,7 +49,7 @@ class RotorThrustControl:
         self.message_type = Actuators
         self.publisher = node.advertise("/drone/command/motor_speed", Actuators)
 
-    def send(self, thrust_n):
+    def send(self, thrust_n: ArrayLike) -> NDArray[np.float64]:
         speeds = thrust_to_motor_speeds(thrust_n, self.properties)
         if self.powertrain is not None:
             speeds = self.powertrain.motor_speeds(np.asarray(thrust_n, dtype=float))
@@ -51,5 +64,5 @@ class RotorThrustControl:
             raise RuntimeError("Unable to publish rotor command")
         return speeds
 
-    def stop(self):
+    def stop(self) -> None:
         self.send(np.zeros(len(self.properties.rotors)))

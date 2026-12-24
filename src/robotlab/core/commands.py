@@ -7,7 +7,7 @@ from dataclasses import dataclass
 class RotorThrusts:
     thrust_n: tuple[float, ...]
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         object.__setattr__(self, "thrust_n", tuple(self.thrust_n))
 
 

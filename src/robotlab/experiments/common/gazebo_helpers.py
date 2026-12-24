@@ -7,6 +7,7 @@ availability check, paused world editing, and the printed health summary
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 import shutil
 from typing import TYPE_CHECKING, Any
 
@@ -50,7 +51,7 @@ def require_gz() -> None:
         )
 
 
-def edit_world(world) -> None:
+def edit_world(world: Path) -> None:
     """Gazebo with the GUI on ``world`` until its window closes; stopped
     completely on Ctrl-C or SIGTERM. Raises if Gazebo fails."""
     process = GazeboProcess(["gz", "sim", str(world)], None, gazebo_environment())

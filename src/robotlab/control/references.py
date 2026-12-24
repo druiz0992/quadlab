@@ -55,7 +55,13 @@ class Reference(Protocol):
     def sample(self, t_s: float) -> ReferencePoint: ...
 
 
-def _point(position, velocity=None, acceleration=None, yaw=0.0, yaw_rate=0.0):
+def _point(
+    position: ArrayLike,
+    velocity: ArrayLike | None = None,
+    acceleration: ArrayLike | None = None,
+    yaw: float = 0.0,
+    yaw_rate: float = 0.0,
+) -> ReferencePoint:
     zero = np.zeros(3)
     return ReferencePoint(
         np.asarray(position, float),
@@ -163,7 +169,16 @@ class Waypoints:
         self._end = _point(position, yaw=yaw)
         self.duration_s = time_s
 
-    def _add(self, start, duration, kind, p0, p1, yaw0, yaw1) -> float:
+    def _add(
+        self,
+        start: float,
+        duration: float,
+        kind: str,
+        p0: NDArray[np.float64],
+        p1: NDArray[np.float64],
+        yaw0: float,
+        yaw1: float,
+    ) -> float:
         self._phases.append(_Phase(start, duration, kind, p0, p1, yaw0, yaw1))
         return start + duration
 

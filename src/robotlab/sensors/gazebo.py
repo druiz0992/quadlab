@@ -1,26 +1,30 @@
 """Decode Gazebo camera/lidar data and adapt IMU/GPS measurements."""
 
-import numpy as np
+from collections.abc import Iterable
 from copy import deepcopy
-from numpy.typing import ArrayLike
+from typing import Any
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
 from scipy.spatial.transform import Rotation
 from ..core.measurements import GpsReading
 from .barometer import BaroErrorModel, altitude_to_pressure, pressure_to_altitude
 from .gnss.errors import GpsErrorModel
 from .magnetometer.errors import MagnetometerErrorModel
 from .gnss.multipath import GpsMultipath
+from .gnss.receiver import GpsVelocityErrors, RtkErrorModel
 from .imu import ImuPerturbation
 
 
-def _xyz(vector) -> list[float]:
+def _xyz(vector: Any) -> list[float]:
     return [vector.x, vector.y, vector.z]
 
 
-def _set_xyz(vector, values) -> None:
+def _set_xyz(vector: Any, values: Iterable[float]) -> None:
     vector.x, vector.y, vector.z = map(float, values)
 
 
-def _replace_fix(message, fix: GpsReading):
+def _replace_fix(message: Any, fix: GpsReading) -> Any:
     """Copy a NavSat message with a new position; velocity fields unchanged."""
     result = deepcopy(message)
     result.latitude_deg = fix.latitude_deg
@@ -29,11 +33,11 @@ def _replace_fix(message, fix: GpsReading):
     return result
 
 
-def _fix(message) -> GpsReading:
+def _fix(message: Any) -> GpsReading:
     return GpsReading(message.latitude_deg, message.longitude_deg, message.altitude)
 
 
-def imu_errors_message(message, model: ImuPerturbation, sim_time_ns: int):
+def imu_errors_message(message: Any, model: ImuPerturbation, sim_time_ns: int) -> Any:
     """Copy an IMU message with an ``ImuPerturbation`` applied to acceleration
     and gyro (sensors/imu/). Header, orientation, and the
     source message are unchanged. A disabled model returns the original
@@ -50,14 +54,16 @@ def imu_errors_message(message, model: ImuPerturbation, sim_time_ns: int):
     return result
 
 
-def gps_errors_message(message, model: GpsErrorModel, sim_time_ns: int):
+def gps_errors_message(message: Any, model: GpsErrorModel, sim_time_ns: int) -> Any:
     """Copy a NavSat message with position error added; velocity is unchanged."""
     if not model.enabled:
         return message
     return _replace_fix(message, model.apply(_fix(message), sim_time_ns))
 
 
-def gps_velocity_message(message, model, sim_time_ns: int):
+def gps_velocity_message(
+    message: Any, model: GpsVelocityErrors, sim_time_ns: int
+) -> Any:
     """Copy a NavSat message with velocity errors added to its ENU velocity."""
     if not model.enabled:
         return message
@@ -72,14 +78,16 @@ def gps_velocity_message(message, model, sim_time_ns: int):
     return result
 
 
-def gps_rtk_message(message, model, sim_time_ns: int, degraded: bool):
+def gps_rtk_message(
+    message: Any, model: RtkErrorModel, sim_time_ns: int, degraded: bool
+) -> Any:
     """Copy a NavSat message with RTK float/fixed position error."""
     if not model.enabled:
         return message
     return _replace_fix(message, model.apply(_fix(message), sim_time_ns, degraded))
 
 
-def baro_datum_message(message, elevation_m: float):
+def baro_datum_message(message: Any, elevation_m: float) -> Any:
     """Copy a FluidPressure message, shifting pressure up by elevation_m.
 
     Gazebo reports pressure for world z as height above sea level; this makes
@@ -92,12 +100,12 @@ def baro_datum_message(message, elevation_m: float):
 
 
 def baro_errors_message(
-    message,
+    message: Any,
     model: BaroErrorModel,
     sim_time_ns: int,
     induced_velocity_mps: float = 0.0,
     airspeed_mps: float = 0.0,
-):
+) -> Any:
     """Copy a FluidPressure message with barometer errors applied to pressure.
 
     Variance and header are unchanged. A disabled model returns the original.
@@ -111,7 +119,9 @@ def baro_errors_message(
     return result
 
 
-def gps_multipath_message(message, model: GpsMultipath, sim_time_ns: int, position_m):
+def gps_multipath_message(
+    message: Any, model: GpsMultipath, sim_time_ns: int, position_m: ArrayLike | None
+) -> Any:
     """Copy a NavSat message with any active multipath jump added.
 
     position_m is the true world position, used only for multipath zones.
@@ -121,7 +131,7 @@ def gps_multipath_message(message, model: GpsMultipath, sim_time_ns: int, positi
     return _replace_fix(message, model.apply(_fix(message), sim_time_ns, position_m))
 
 
-def rgb_image(message):
+def rgb_image(message: Any) -> NDArray[np.uint8]:
     """Remove RGB8 row padding while retaining image height and width."""
     pixels = np.frombuffer(message.data, dtype=np.uint8).reshape(
         message.height, message.step
@@ -129,7 +139,12 @@ def rgb_image(message):
     return pixels[:, : message.width * 3].reshape(message.height, message.width, 3)
 
 
-def lidar_points(message, *, position_m=(0, 0, 0.2), rotation_rad=(0, 0, 0)):
+def lidar_points(
+    message: Any,
+    *,
+    position_m: ArrayLike = (0, 0, 0.2),
+    rotation_rad: ArrayLike = (0, 0, 0),
+) -> NDArray[np.float64]:
     """Return body-frame points using the explicit sensor-to-body mount.
 
     Handles 2D and multi-channel 3D scans. Gazebo orders ranges row by row:
@@ -162,7 +177,7 @@ def lidar_points(message, *, position_m=(0, 0, 0.2), rotation_rad=(0, 0, 0)):
     )
 
 
-def rangefinder_distance(message) -> float:
+def rangefinder_distance(message: Any) -> float:
     """Distance (m) from a single-ray rangefinder scan; NaN when out of range.
 
     Gazebo reports +inf when nothing is hit within range_max.
@@ -176,11 +191,11 @@ def rangefinder_distance(message) -> float:
 
 
 def magnetometer_errors_message(
-    message,
+    message: Any,
     model: MagnetometerErrorModel,
     total_thrust_n: float,
     battery_current_a: float = 0.0,
-):
+) -> Any:
     """Copy a Magnetometer message with distortions applied to field_tesla."""
     if not model.enabled:
         return message
@@ -195,7 +210,7 @@ def magnetometer_errors_message(
     return result
 
 
-def magnetometer_anomaly_message(message, field_sensor_tesla: ArrayLike):
+def magnetometer_anomaly_message(message: Any, field_sensor_tesla: ArrayLike) -> Any:
     """Copy a Magnetometer message with an external field added (sensor axes)."""
     result = deepcopy(message)
     _set_xyz(
@@ -205,7 +220,7 @@ def magnetometer_anomaly_message(message, field_sensor_tesla: ArrayLike):
     return result
 
 
-def bus_payload(kind: str, message):
+def bus_payload(kind: str, message: Any) -> Any:
     """Typed bus payload for a processed Gazebo message, or None.
 
     Covers the transported sensors (IMU, GPS, barometer, magnetometer,

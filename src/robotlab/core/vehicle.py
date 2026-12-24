@@ -43,11 +43,11 @@ class DroneProperties:
         return tuple(i for i, axis in enumerate(self.axes) if axis[2] > 0.99)
 
     @property
-    def mass(self):
+    def mass(self) -> float:
         return self.body_mass + len(self.rotors) * self.rotor_mass
 
     @property
-    def max_rotor_thrust(self):
+    def max_rotor_thrust(self) -> float:
         physical = self.thrust_coefficient * self.max_rotor_speed**2
         return (
             min(physical, self.thrust_limit_n)

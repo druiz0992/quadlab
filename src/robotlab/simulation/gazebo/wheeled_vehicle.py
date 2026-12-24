@@ -18,6 +18,7 @@ Wheel forces are not Gazebo contacts: Python applies them through
 ApplyLinkWrench (see simulation/wheeled/model.py).
 """
 
+from collections.abc import Iterable
 import math
 import xml.etree.ElementTree as ET
 
@@ -219,11 +220,13 @@ def opponent_name(properties: WheeledProperties, index: int) -> str:
 BUMP_STOP_FRICTION = 0.7
 
 
-def _pose(values) -> str:
+def _pose(values: Iterable[float]) -> str:
     return " ".join(f"{float(v):.6g}" for v in values)
 
 
-def _cylinder(link, name, kind, radius, length, pose):
+def _cylinder(
+    link: ET.Element, name: str, kind: str, radius: float, length: float, pose: str
+) -> ET.Element:
     shape = element(link, kind, name=name)
     element(shape, "pose", pose)
     geometry = element(element(shape, "geometry"), "cylinder")

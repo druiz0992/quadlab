@@ -596,7 +596,7 @@ class SensorPipeline:
     def on_battery(
         self,
         sim_time_ns: int,
-        state: BatteryState,
+        state: BatteryState | None,
         counts: Counter,
         bus: SensorBus | None,
     ) -> None:

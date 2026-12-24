@@ -88,6 +88,10 @@ def write_world(config: DroneConfig, output: Path) -> Path:
     return path
 
 
+# Arrays by name, one row per reading: raw and true field (µT), regressor.
+Readings = dict[str, np.ndarray]
+
+
 class _Instruments:
     """Mission models that turn Gazebo's field into what the autopilot sees."""
 
@@ -106,7 +110,9 @@ class _Instruments:
         self._properties = config.properties
         self._measured_current = 0.0
 
-    def read(self, message, thrust_n: float) -> tuple[np.ndarray, np.ndarray, float]:
+    def read(
+        self, message: Any, thrust_n: float
+    ) -> tuple[np.ndarray, np.ndarray, float]:
         """(raw µT, true field µT, regressor) for one magnetometer message."""
         stamp = timestamp_ns(message)
         lift = list(self._properties.lift_rotors)
@@ -117,6 +123,7 @@ class _Instruments:
             self.powertrain.motor_speeds(thrusts)
             self.powertrain.update(stamp, HOLD_POSITION_M, [0, 0, 0, 1])
             state = self.powertrain.battery_state()
+            assert state is not None  # has_battery
             current = state.current_a
             reading = self.monitor.sample(stamp, state)
             if reading is not None:
@@ -191,7 +198,12 @@ def run_calibration(
     return report
 
 
-def _dance(session, instruments, rotations, samples) -> dict[str, np.ndarray]:
+def _dance(
+    session: CalibrationSession,
+    instruments: _Instruments,
+    rotations: Rotation,
+    samples: int,
+) -> dict[str, np.ndarray]:
     """Readings at each orientation (motors off)."""
     raw, true, regressor, index = [], [], [], []
     for i, rotation in enumerate(rotations):
@@ -210,7 +222,12 @@ def _dance(session, instruments, rotations, samples) -> dict[str, np.ndarray]:
     )
 
 
-def _sweep(session, instruments, config, steps) -> dict[str, np.ndarray]:
+def _sweep(
+    session: CalibrationSession,
+    instruments: _Instruments,
+    config: DroneConfig,
+    steps: int,
+) -> dict[str, np.ndarray]:
     """Readings held level while the total thrust command steps up."""
     session.set_attitude(Rotation.identity())
     lift = len(config.properties.lift_rotors)
@@ -223,7 +240,13 @@ def _sweep(session, instruments, config, steps) -> dict[str, np.ndarray]:
     return dict(raw=np.array(raw), regressor=np.array(regressor))
 
 
-def _fit(dance, sweep, settings, field_strength, uses_current):
+def _fit(
+    dance: Readings,
+    sweep: Readings,
+    settings: dict[str, Any],
+    field_strength: float,
+    uses_current: bool,
+) -> tuple[MagnetometerCalibration, dict[str, Any]]:
     """Ellipsoid on the fit orientations, interference on the sweep."""
     fit_mask = dance["index"] % 5 != 0  # every fifth orientation held out
     slope, _ = fit_interference(sweep["raw"], sweep["regressor"])
@@ -251,7 +274,12 @@ def _fit(dance, sweep, settings, field_strength, uses_current):
     return calibration, quality
 
 
-def _evaluate(dance, calibration, rotations, mount) -> dict[str, Any]:
+def _evaluate(
+    dance: Readings,
+    calibration: MagnetometerCalibration,
+    rotations: Rotation,
+    mount: Rotation,
+) -> dict[str, Any]:
     """Held-out heading and magnitude errors, raw versus calibrated."""
     held = dance["index"] % 5 == 0
     result: dict[str, Any] = {}
@@ -282,7 +310,9 @@ def _evaluate(dance, calibration, rotations, mount) -> dict[str, Any]:
     return result
 
 
-def _regressors(calibration, value):
+def _regressors(
+    calibration: MagnetometerCalibration, value: float
+) -> tuple[float, float]:
     """(current, thrust) arguments for apply() from the dance regressor."""
     if np.any(calibration.current_compensation_ut_per_a):
         return value, 0.0

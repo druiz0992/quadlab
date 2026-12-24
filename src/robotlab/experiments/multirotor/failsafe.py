@@ -18,7 +18,7 @@ import math
 from typing import Any
 
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 
 from ...control.manual import FlightCommand
 
@@ -76,7 +76,14 @@ class BatteryFailsafe:
             )
         return None
 
-    def _return_home(self, time_s, position, yaw, remaining_pct, voltage_v):
+    def _return_home(
+        self,
+        time_s: float,
+        position: NDArray[np.float64],
+        yaw: float,
+        remaining_pct: float,
+        voltage_v: float,
+    ) -> FlightCommand:
         offset = self._home - position[:2]
         distance = float(np.hypot(*offset))
         if distance < self._s["home_radius_m"]:
@@ -93,7 +100,14 @@ class BatteryFailsafe:
         )
         return FlightCommand(forward_mps=forward, yaw_rate_rps=yaw_rate)
 
-    def _land(self, time_s, vertical_speed, height, remaining_pct, voltage_v):
+    def _land(
+        self,
+        time_s: float,
+        vertical_speed: float,
+        height: float,
+        remaining_pct: float,
+        voltage_v: float,
+    ) -> FlightCommand:
         still = abs(vertical_speed) < self._s["touchdown_speed_mps"]
         if height <= self._s["touchdown_height_m"] and still:
             self._still_since_s = (
@@ -106,7 +120,9 @@ class BatteryFailsafe:
             self._still_since_s = None
         return FlightCommand(climb_mps=-self._s["descent_mps"])
 
-    def _enter(self, state, time_s, remaining_pct, voltage_v):
+    def _enter(
+        self, state: str, time_s: float, remaining_pct: float, voltage_v: float
+    ) -> None:
         self.state = state
         self.events.append(
             dict(

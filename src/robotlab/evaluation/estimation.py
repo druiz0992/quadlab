@@ -31,7 +31,7 @@ from scipy.stats import chi2
 from ..core.measurements import EstimatedState
 from .statistics import error_statistics
 from .trajectory import trajectory_summary
-from .truth import TruthHistory
+from .truth import TruthHistory, TruthSample
 
 __all__ = ["EstimationMetrics", "chi2_consistency", "error_statistics"]
 
@@ -144,7 +144,9 @@ class EstimationMetrics:
                 self._scored += 1
         return scored
 
-    def _score(self, stamp, state, truth) -> dict[str, float]:
+    def _score(
+        self, stamp: int, state: EstimatedState, truth: TruthSample
+    ) -> dict[str, float]:
         """Errors of the present blocks; NEES over those with known truth."""
         errors: dict[str, NDArray[np.float64]] = {}
         values: dict[str, float] = {}
@@ -187,7 +189,9 @@ class EstimationMetrics:
             result["nees"] = nees
         return result
 
-    def _bias_errors(self, state, errors) -> dict[str, float]:
+    def _bias_errors(
+        self, state: EstimatedState, errors: dict[str, NDArray[np.float64]]
+    ) -> dict[str, float]:
         """Bias error norms for estimated biases, when true biases are known."""
         if self._true_biases is None:
             return {}
@@ -201,7 +205,9 @@ class EstimationMetrics:
                 values[name] = float(np.linalg.norm(errors[name]))
         return values
 
-    def _nees_of(self, state, errors) -> float | None:
+    def _nees_of(
+        self, state: EstimatedState, errors: dict[str, NDArray[np.float64]]
+    ) -> float | None:
         """NEES over the blocks with known truth, from the reported
         covariance restricted to them (marginal); None without one."""
         if state.covariance is None or not errors:

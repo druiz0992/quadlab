@@ -55,3 +55,9 @@ def test_disabled_and_requires_battery(tmp_path):
     assert load_drone_config(
         ["configs/vehicles/racing_5in.json", "configs/sensors/battery_monitor.json"]
     )
+
+
+def test_missing_battery_is_an_error_only_while_the_monitor_is_on():
+    with pytest.raises(ValueError, match="needs a battery model"):
+        monitor().sample(0, None)
+    assert monitor(enabled=False).sample(0, None) is None

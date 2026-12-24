@@ -22,10 +22,9 @@ in [README.md](README.md); design, behavior, and reference material are in
 - **Typed Python.** Annotate every function signature and public attribute
   with type hints (Python >= 3.12 syntax: `list[float]`, `X | None`). Use
   frozen dataclasses for value types and `Protocol`s for pluggable behavior.
-  When you touch existing untyped code, add hints to what you change.
-  `mypy` (configured in `pyproject.toml`, run in CI) must pass on `src`
-  and `tests`; narrow optional state with explicit checks rather than
-  `type: ignore`.
+  `mypy` (configured in `pyproject.toml`, run in CI) must pass on `src` and
+  `tests`. It rejects functions in `src` without complete hints. Narrow
+  optional state with explicit checks rather than `type: ignore`.
 - **Clear, well-commented code.** Every module, public class, and public
   function gets a docstring stating purpose, units, frames, and failure
   behavior. Comment the *why* of non-obvious steps, math, and conventions;

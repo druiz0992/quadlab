@@ -1,14 +1,24 @@
 """Self-contained quadcopter SDF model, motors, controller, and sensor mounts."""
 
 import math
+from typing import Any
+import xml.etree.ElementTree as ET
 
 import numpy as np
+from numpy.typing import ArrayLike, NDArray
 
+from ..terrain import Terrain
 from .sdf import element, plugin, box
-from .config import load_drone_config, mount_pose, rotor_scale, wind_effects_enabled
+from .config import (
+    DroneConfig,
+    load_drone_config,
+    mount_pose,
+    rotor_scale,
+    wind_effects_enabled,
+)
 
 
-def _axis_rpy(axis):
+def _axis_rpy(axis: ArrayLike) -> tuple[float, float, float]:
     """Fixed-axis roll, pitch, yaw rotating +z onto the unit ``axis``.
 
     SDF poses are R = Rz(yaw)·Ry(pitch)·Rx(roll); with roll 0,
@@ -27,8 +37,12 @@ ROTOR_STATE_TOPIC = "/robotlab/rotor_state"
 
 
 def build_drone(
-    world, render_sensors=False, control_mode="velocity", config=None, terrain=None
-):
+    world: ET.Element,
+    render_sensors: bool = False,
+    control_mode: str = "velocity",
+    config: DroneConfig | None = None,
+    terrain: Terrain | None = None,
+) -> ET.Element:
     if control_mode not in {"velocity", "rotor-thrust"}:
         raise ValueError("Unknown control mode")
     config = config or load_drone_config(render_sensors=render_sensors)
@@ -212,7 +226,7 @@ MOUNTED_SENSORS = {
 }
 
 
-def add_body_sensors(base, sensors):
+def add_body_sensors(base: ET.Element, sensors: dict[str, Any]) -> None:
     """Attach the configured sensors to ``base`` (a vehicle body link).
 
     Contacts watch the link's collision named ``body``; every mounted sensor
@@ -316,16 +330,21 @@ def add_body_sensors(base, sensors):
         add_magnetometer(base, sensors["magnetometer"])
 
     for sensor in list(base.findall("sensor")):
-        name = sensor.get("name")
+        name = sensor.get("name", "")
         if name in MOUNTED_SENSORS:
             element(sensor, "pose", " ".join(map(str, mount_pose(sensors[name]))))
-        if not sensors[
-            "contacts" if sensor.get("name") == "contact" else sensor.get("name")
-        ]["enabled"]:
+        if not sensors["contacts" if name == "contact" else name]["enabled"]:
             base.remove(sensor)
 
 
-def add_ray_sensor(base, name, settings, *, horizontal, vertical=None):
+def add_ray_sensor(
+    base: ET.Element,
+    name: str,
+    settings: dict[str, Any],
+    *,
+    horizontal: tuple[int, float, float],
+    vertical: tuple[int, float, float] | None = None,
+) -> None:
     """Gazebo gpu_lidar publishing LaserScan on /robotlab/<name>.
 
     horizontal and vertical are (samples, min_angle_rad, max_angle_rad);
@@ -355,7 +374,7 @@ def add_ray_sensor(base, name, settings, *, horizontal, vertical=None):
     add_noise(lidar, error["bias"], error["noise_stddev"])
 
 
-def add_magnetometer(base, settings):
+def add_magnetometer(base: ET.Element, settings: dict[str, Any]) -> None:
     """Gazebo magnetometer on /robotlab/magnetometer; native noise µT -> tesla.
 
     It reports the world <magnetic_field> rotated into the sensor axes.
@@ -374,7 +393,7 @@ def add_magnetometer(base, settings):
         )
 
 
-def add_barometer(base, settings):
+def add_barometer(base: ET.Element, settings: dict[str, Any]) -> None:
     """Gazebo air-pressure sensor; pressure in Pa from the standard atmosphere.
 
     Gazebo reports pressure for the sensor's world z treated as height above
@@ -392,7 +411,9 @@ def add_barometer(base, settings):
     add_noise(element(air, "pressure"), error["bias"], error["noise_stddev"])
 
 
-def spawn_position(settings, terrain=None):
+def spawn_position(
+    settings: dict[str, Any], terrain: Terrain | None = None
+) -> list[float]:
     """Configured spawn, or resting on the ground (body box bottom on terrain).
 
     A 2 mm clearance avoids starting interpenetrated with the ground. With
@@ -414,7 +435,7 @@ def spawn_position(settings, terrain=None):
 HOOK_RADIUS_M = 0.03
 
 
-def hook_offset(payload):
+def hook_offset(payload: dict[str, Any]) -> NDArray[np.float64]:
     """Hook position relative to the body origin at start (cable straight down)."""
     tether = payload["tether"]
     if not tether["enabled"]:
@@ -426,7 +447,7 @@ def hook_offset(payload):
     ]
 
 
-def payload_offset(payload):
+def payload_offset(payload: dict[str, Any]) -> NDArray[np.float64]:
     """Payload centre relative to the body origin at start."""
     if not payload["tether"]["enabled"]:
         return np.asarray(payload["offset_m"], float)
@@ -434,7 +455,7 @@ def payload_offset(payload):
     return hook_offset(payload) - [0.0, 0.0, below]
 
 
-def add_tether(drone, tether):
+def add_tether(drone: ET.Element, tether: dict[str, Any]) -> None:
     """Cable as a variable-length spherical pendulum ending in a hook.
 
     A ball joint at the winch anchor lets the cable swing; a prismatic joint
@@ -481,7 +502,7 @@ def add_tether(drone, tether):
         element(controller, key, value)
 
 
-def small_inertial(link, mass_kg):
+def small_inertial(link: ET.Element, mass_kg: float) -> None:
     inertial = element(link, "inertial")
     element(inertial, "mass", mass_kg)
     inertia = element(inertial, "inertia")
@@ -489,7 +510,9 @@ def small_inertial(link, mass_kg):
         element(inertia, key, 1e-5)
 
 
-def add_payload(world, settings, terrain=None):
+def add_payload(
+    world: ET.Element, settings: dict[str, Any], terrain: Terrain | None = None
+) -> None:
     """Payload model under the hook of the spawned drone (attached at start)."""
     payload = settings["payload"]
     x, y, z = np.asarray(spawn_position(settings, terrain)) + payload_offset(payload)
@@ -509,7 +532,7 @@ def add_payload(world, settings, terrain=None):
     box(link, "box", payload["size_m"], ".95 .75 .1 1")
 
 
-def add_noise(parent, bias, stddev):
+def add_noise(parent: ET.Element, bias: float, stddev: float) -> None:
     """SDF Gaussian mean implements a signed deterministic bias."""
     if bias == 0 and stddev == 0:
         return

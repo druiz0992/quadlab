@@ -153,7 +153,14 @@ class Track:
         return self._nearest(q, np.arange(count), a, ab, length, start_s)
 
     @staticmethod
-    def _nearest(q, candidates, a, ab, length, start_s) -> TrackProjection:
+    def _nearest(
+        q: NDArray[np.float64],
+        candidates: NDArray[np.int64],
+        a: NDArray[np.float64],
+        ab: NDArray[np.float64],
+        length: NDArray[np.float64],
+        start_s: NDArray[np.float64],
+    ) -> TrackProjection:
         a, ab, length, start_s = (
             a[candidates],
             ab[candidates],

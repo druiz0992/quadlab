@@ -32,6 +32,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from scipy.spatial.transform import Rotation
 
+from ..core.battery import BatteryState
 from ..core.vehicle import DroneProperties
 from .aerodynamics import RotorAerodynamics, ground_effect_factor
 from .battery import Battery
@@ -264,7 +265,7 @@ class Powertrain:
                 )
             return result
 
-    def battery_state(self):
+    def battery_state(self) -> BatteryState | None:
         """Latest BatteryState, or None without a battery (for recording)."""
         with self._lock:
             return None if self._battery is None else self._battery.state

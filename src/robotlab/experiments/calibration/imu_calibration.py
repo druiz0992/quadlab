@@ -44,6 +44,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from ...estimation.imu_calibration import fit_static
+from ...sensors.imu.calibration import ImuCalibration
 from ...sensors.imu.errors import ImuErrorModel
 from ...sensors.imu.imperfections import ImuImperfections, ImuSaturation
 from ...sensors.imu.temperature import ImuTemperatureModel
@@ -111,7 +112,7 @@ class _ImuPipeline:
         self.temperature = ImuTemperatureModel(imu["temperature"], ambient_c)
         self.saturation = ImuSaturation(imu["imperfections"])
 
-    def read(self, message) -> tuple[np.ndarray, np.ndarray, float | None]:
+    def read(self, message: Any) -> tuple[np.ndarray, np.ndarray, float | None]:
         stamp = timestamp_ns(message)
         force, rate = vector(message.linear_acceleration), vector(
             message.angular_velocity
@@ -188,7 +189,12 @@ def run_imu_calibration(
 
 
 def _collect(
-    session, pipeline, poses, ambients, mount, samples
+    session: CalibrationSession,
+    pipeline: _ImuPipeline,
+    poses: Sequence[Rotation],
+    ambients: Sequence[float | None],
+    mount: Rotation,
+    samples: int,
 ) -> dict[str, np.ndarray]:
     """Mean readings per pose and ambient, with the known specific force."""
     rows: dict[str, list[Any]] = dict(accel=[], gyro=[], force=[], temperature=[])
@@ -235,7 +241,9 @@ def _filter_priors(
     )
 
 
-def _evaluate(data, calibration) -> dict[str, Any]:
+def _evaluate(
+    data: dict[str, np.ndarray], calibration: ImuCalibration
+) -> dict[str, Any]:
     """Static errors against the known force (and zero rate), before/after."""
     corrected = [
         calibration.apply(a, w, t)
@@ -255,7 +263,7 @@ def _evaluate(data, calibration) -> dict[str, Any]:
     )
 
 
-def _truth(sensors, pipeline) -> dict[str, Any]:
+def _truth(sensors: dict[str, Any], pipeline: _ImuPipeline) -> dict[str, Any]:
     """Injected parameters, for comparison only (never used by the fit)."""
     imperfections = sensors["imu"]["imperfections"]
     scale = np.eye(3)

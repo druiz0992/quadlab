@@ -54,7 +54,7 @@ import numpy as np
 from .gazebo.config import rotor_scale
 
 
-def _normal(rng: np.random.Generator, std: float, size: int | None = None):
+def _normal(rng: np.random.Generator, std: float, size: int | None = None) -> Any:
     return np.clip(rng.standard_normal(size), -3.0, 3.0) * std
 
 

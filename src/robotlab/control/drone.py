@@ -6,13 +6,15 @@ With ``publish_on_send`` each accepted command is also published immediately.
 """
 
 from collections import deque
+from collections.abc import Callable
 import math
 from numbers import Real
 import threading
 import time
+from typing import Any
 
 from ..core.commands import CommandReceipt, RotorSpec, RotorThrusts
-from ..core.vehicle import DEFAULT_DRONE
+from ..core.vehicle import DEFAULT_DRONE, DroneProperties
 
 
 class ControlBusy(RuntimeError):
@@ -30,17 +32,17 @@ class SimulationPaused(RuntimeError):
 class RotorThrustControl:
     def __init__(
         self,
-        publish,
+        publish: Callable[[tuple[float, ...]], Any],
         *,
-        properties=DEFAULT_DRONE,
-        control_mode="rotor-thrust",
-        publish_rate_hz=50.0,
-        max_lifetime_sim_s=0.1,
-        watchdog_wall_s=1.0,
-        monotonic=time.monotonic,
-        start_worker=True,
-        publish_on_send=False,
-    ):
+        properties: DroneProperties = DEFAULT_DRONE,
+        control_mode: str = "rotor-thrust",
+        publish_rate_hz: float = 50.0,
+        max_lifetime_sim_s: float = 0.1,
+        watchdog_wall_s: float | None = 1.0,
+        monotonic: Callable[[], float] = time.monotonic,
+        start_worker: bool = True,
+        publish_on_send: bool = False,
+    ) -> None:
         # watchdog_wall_s None disables the wall-clock submission watchdog, for
         # lockstep simulation where Gazebo cannot advance while Python stalls.
         timeouts = (publish_rate_hz, max_lifetime_sim_s) + (
@@ -75,27 +77,28 @@ class RotorThrustControl:
         self._now = monotonic
         self._lock = threading.RLock()
         self._halt = threading.Event()
-        self._owner = None
-        self._pending = None
-        self._clock = None
+        self._owner: RotorThrustHandle | None = None
+        self._pending: CommandReceipt | None = None
+        self._submitted_wall = 0.0  # wall time of the latest command (s)
+        self._clock: int | None = None
         self._paused = False
         self._closed = False
-        self._fault = None
+        self._fault: Exception | None = None
         self._sequence = 0
-        self._events = deque(maxlen=4096)
+        self._events: deque[dict[str, Any]] = deque(maxlen=4096)
         self.dropped_events = 0
-        self._worker = None
+        self._worker: threading.Thread | None = None
         if start_worker:
             self._worker = threading.Thread(target=self._run, daemon=True)
             self._worker.start()
 
-    def _check(self):
+    def _check(self) -> None:
         if self._fault is not None:
             raise RuntimeError("Thrust control faulted") from self._fault
         if self._closed:
             raise RuntimeError("Thrust control closed")
 
-    def acquire(self):
+    def acquire(self) -> "RotorThrustHandle":
         with self._lock:
             self._check()
             if self._mode != "rotor-thrust":
@@ -105,7 +108,7 @@ class RotorThrustControl:
             self._owner = RotorThrustHandle(self)
             return self._owner
 
-    def update_clock(self, sim_time_ns, *, paused=False):
+    def update_clock(self, sim_time_ns: int, *, paused: bool = False) -> None:
         if (
             isinstance(sim_time_ns, bool)
             or not isinstance(sim_time_ns, int)
@@ -124,7 +127,12 @@ class RotorThrustControl:
                 self._zero("stopped")
             self._paused = paused
 
-    def _event(self, status, receipt=None, error=None):
+    def _event(
+        self,
+        status: str,
+        receipt: CommandReceipt | None = None,
+        error: str | None = None,
+    ) -> None:
         if len(self._events) == self._events.maxlen:
             self.dropped_events += 1
         self._events.append(
@@ -146,13 +154,15 @@ class RotorThrustControl:
             )
         )
 
-    def drain_events(self):
+    def drain_events(self) -> list[dict[str, Any]]:
         with self._lock:
             events = list(self._events)
             self._events.clear()
             return events
 
-    def _output(self, values, receipt=None):
+    def _output(
+        self, values: tuple[float, ...], receipt: CommandReceipt | None = None
+    ) -> None:
         try:
             self._publish(values)
         except Exception as error:
@@ -161,16 +171,16 @@ class RotorThrustControl:
             self._event("failed", receipt, str(error))
             raise
 
-    def _zero(self, status):
+    def _zero(self, status: str) -> None:
         pending, self._pending = self._pending, None
         self._output((0.0,) * len(self.rotors), pending)
         self._event(status, pending)
 
-    def tick(self):
+    def tick(self) -> None:
         """Publish/check once; exposed for deterministic clock/transport tests."""
         with self._lock:
             self._check()
-            if self._paused or self._pending is None:
+            if self._paused or self._pending is None or self._clock is None:
                 return
             receipt = self._pending
             stalled = (
@@ -183,18 +193,18 @@ class RotorThrustControl:
                 self._output(receipt.accepted.thrust_n, receipt)
                 self._event("published", receipt)
 
-    def _run(self):
+    def _run(self) -> None:
         while not self._halt.wait(self._period):
             try:
                 self.tick()
             except Exception:
                 return  # Fault is retained and raised to the owner by check_health.
 
-    def check_health(self):
+    def check_health(self) -> None:
         with self._lock:
             self._check()
 
-    def close(self):
+    def close(self) -> None:
         self._halt.set()
         try:
             with self._lock:
@@ -208,20 +218,22 @@ class RotorThrustControl:
 
 
 class RotorThrustHandle:
-    def __init__(self, control):
+    def __init__(self, control: RotorThrustControl) -> None:
         self._control = control
         self._closed = False
 
     @property
-    def rotors(self):
+    def rotors(self) -> tuple[RotorSpec, ...]:
         return self._control.rotors
 
-    def _check(self):
+    def _check(self) -> None:
         self._control._check()
         if self._closed or self._control._owner is not self:
             raise RuntimeError("Control handle closed")
 
-    def send(self, command, *, lifetime_sim_s, bounds="reject"):
+    def send(
+        self, command: RotorThrusts, *, lifetime_sim_s: float, bounds: str = "reject"
+    ) -> CommandReceipt:
         c = self._control
         with c._lock:
             self._check()
@@ -280,12 +292,12 @@ class RotorThrustHandle:
                 c._event("published", receipt)
             return receipt
 
-    def stop(self):
+    def stop(self) -> None:
         with self._control._lock:
             self._check()
             self._control._zero("stopped")
 
-    def close(self):
+    def close(self) -> None:
         c = self._control
         with c._lock:
             if self._closed:
@@ -297,9 +309,9 @@ class RotorThrustHandle:
                 self._closed = True
                 c._owner = None
 
-    def __enter__(self):
+    def __enter__(self) -> "RotorThrustHandle":
         self._check()
         return self
 
-    def __exit__(self, *exc):
+    def __exit__(self, *exc: object) -> None:
         self.close()

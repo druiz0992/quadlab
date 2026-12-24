@@ -121,7 +121,7 @@ class WheeledRerunRecorder(GazeboRerunRecorder):
                 static=True,
             )
 
-    def log(self, kind, message, t):
+    def log(self, kind: str, message: Any, t: float) -> None:
         """As the base recorder, with odometry (500 Hz) decimated."""
         if kind == "odometry":
             self._odometry += 1

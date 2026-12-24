@@ -4,12 +4,12 @@ from dataclasses import dataclass
 from typing import Generic, TypeVar
 
 import numpy as np
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 
 T = TypeVar("T")
 
 
-def readonly_array(values, shape):
+def readonly_array(values: ArrayLike, shape: tuple[int, ...]) -> NDArray[np.float64]:
     array = np.asarray(values, dtype=float)
     if array.shape != shape or not np.isfinite(array).all():
         raise ValueError(f"Expected finite array of shape {shape}")
@@ -28,7 +28,7 @@ class ImuReading:
     calibrated_angular_rate_rad_s: np.ndarray | None = None
     temperature_c: float | None = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         for field in (
             "specific_force_mps2",
             "angular_rate_rad_s",
@@ -80,7 +80,7 @@ class GpsReading:
     velocity_enu_mps: np.ndarray | None = None
     status: GpsStatus | None = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self.velocity_enu_mps is not None:
             object.__setattr__(
                 self, "velocity_enu_mps", readonly_array(self.velocity_enu_mps, (3,))
@@ -125,7 +125,7 @@ class EstimatedState:
     gyro_bias_rad_s: np.ndarray | None = None
     covariance: np.ndarray | None = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         for name, size in ESTIMATE_BLOCKS:
             value = getattr(self, name)
             if value is not None:
@@ -162,7 +162,7 @@ class Sample(Generic[T]):
     payload: T
     parents: tuple[tuple[str, int], ...] = ()
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         for name, minimum in (
             ("sequence", 1),
             ("epoch", 0),
@@ -196,7 +196,7 @@ class MagnetometerReading:
     field_ut: np.ndarray
     calibrated_field_ut: np.ndarray | None = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         object.__setattr__(self, "field_ut", readonly_array(self.field_ut, (3,)))
         if self.calibrated_field_ut is not None:
             object.__setattr__(
@@ -221,7 +221,7 @@ class LidarPoints:
     points_m: np.ndarray
     reflectivity: np.ndarray
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         points = np.asarray(self.points_m, float).reshape(-1, 3)
         values = np.asarray(self.reflectivity, float).reshape(-1)
         if len(values) != len(points):
@@ -236,7 +236,7 @@ class CameraFrame:
 
     image: np.ndarray
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         image = np.ascontiguousarray(self.image, dtype=np.uint8)
         if image.ndim != 3 or image.shape[2] != 3:
             raise ValueError("Camera frames must be H×W×3")
@@ -260,7 +260,7 @@ class EscTelemetry:
 
     rotor_speed_rad_s: np.ndarray
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         values = np.asarray(self.rotor_speed_rad_s, float).reshape(-1)
         object.__setattr__(
             self, "rotor_speed_rad_s", readonly_array(values, values.shape)

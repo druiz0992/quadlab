@@ -125,7 +125,9 @@ class LidarEffects:
         self.last_reflectivity = reflectivity
         return points
 
-    def _candidates(self, scan: LidarScan):
+    def _candidates(
+        self, scan: LidarScan
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Per-beam candidate returns (N×3 range, strength before atmosphere)."""
         own_r, own_rho = scan.ranges_m, scan.reflectivity
         share = np.ones(own_r.shape)
@@ -231,13 +233,20 @@ class LidarEffects:
         )
         return points
 
-    def _process(self, points_sensor, azimuth_fraction, velocity, rates, values):
+    def _process(
+        self,
+        points_sensor: ArrayLike,
+        azimuth_fraction: NDArray[np.float64],
+        velocity: ArrayLike,
+        rates: ArrayLike,
+        values: ArrayLike,
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Noise, dropouts, and distortion; ``values`` follow the kept points."""
         points = np.asarray(points_sensor, float)
-        values = np.asarray(values, float)
+        kept = np.asarray(values, float)
         self.points_in += len(points)
         if len(points) == 0:
-            return points, values
+            return points, kept
         ranges = np.linalg.norm(points, axis=1)
         # Draw all random numbers every scan so sequences depend only on scans.
         noise = self._rng.normal(size=len(points))
@@ -253,13 +262,19 @@ class LidarEffects:
             )
         keep = keep_draw >= p_drop
         points, fraction = points[keep], np.asarray(azimuth_fraction, float)[keep]
-        values = values[keep]
+        kept = kept[keep]
         if self._scan_time and len(points):
             points = self._distort(points, fraction, velocity, rates)
         self.points_out += len(points)
-        return points, values
+        return points, kept
 
-    def _distort(self, points, fraction, velocity, rates):
+    def _distort(
+        self,
+        points: NDArray[np.float64],
+        fraction: NDArray[np.float64],
+        velocity: ArrayLike,
+        rates: ArrayLike,
+    ) -> NDArray[np.float64]:
         delta = (fraction - 0.5) * self._scan_time
         velocity, rates = np.asarray(velocity, float), np.asarray(rates, float)
         shifted = points - delta[:, None] * velocity

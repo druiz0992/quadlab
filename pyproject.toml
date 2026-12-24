@@ -44,6 +44,13 @@ mypy_path = "src"
 warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
+# Every function of the package needs complete type hints. Tests do not:
+# most of their arguments are pytest fixtures.
+module = ["robotlab.*"]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+
+[[tool.mypy.overrides]]
 # No type information: ROS-provided Gazebo bindings, MuJoCo, and
 # SciPy (typed via the separate scipy-stubs package, not a dependency).
 module = ["gz.*", "mujoco.*", "onnxruntime.*", "scipy.*"]

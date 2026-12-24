@@ -103,7 +103,9 @@ def texture_image(spec: Mapping[str, Any]) -> NDArray[np.uint8]:
     return np.rint(rgb * 255).astype(np.uint8)
 
 
-def _value_noise(pixels: int, cells: int, rng) -> NDArray[np.float64]:
+def _value_noise(
+    pixels: int, cells: int, rng: np.random.Generator
+) -> NDArray[np.float64]:
     """Bilinear value noise on a periodic ``cells`` × ``cells`` grid."""
     grid = rng.random((cells, cells))
     coordinate = np.arange(pixels) * cells / pixels
@@ -116,7 +118,9 @@ def _value_noise(pixels: int, cells: int, rng) -> NDArray[np.float64]:
     return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
 
 
-def _speckle(pixels: int, metres_per_px: float, rng) -> NDArray[np.float64]:
+def _speckle(
+    pixels: int, metres_per_px: float, rng: np.random.Generator
+) -> NDArray[np.float64]:
     """Octaves from 2 m cells down to 2 px, plus wrapped blobs of 5–30 cm."""
     tile_m = pixels * metres_per_px
     level, total = np.zeros((pixels, pixels)), 0.0
@@ -144,7 +148,9 @@ def _speckle(pixels: int, metres_per_px: float, rng) -> NDArray[np.float64]:
     return level
 
 
-def _bricks(pixels: int, metres_per_px: float, rng) -> NDArray[np.float64]:
+def _bricks(
+    pixels: int, metres_per_px: float, rng: np.random.Generator
+) -> NDArray[np.float64]:
     """0.4 m × 0.2 m blocks in running bond, 2 cm mortar (tile: whole
     pairs of courses and blocks, so it wraps)."""
     metres = (np.arange(pixels) + 0.5) * metres_per_px

@@ -1,11 +1,15 @@
 """Generate a portable Gazebo Harmonic world from editable JSON boxes."""
 
+from collections.abc import Mapping, Sequence
 import json
-from ...sensors.imaging.lidar_returns import RETRO_PER_REFLECTIVITY
 from pathlib import Path
+from typing import Any
 import xml.etree.ElementTree as ET
 
+from ...sensors.imaging.lidar_returns import RETRO_PER_REFLECTIVITY
+
 import numpy as np
+from numpy.typing import NDArray
 
 from .sdf import element, plugin, box, textured_box
 from .textures import (
@@ -28,14 +32,24 @@ from .wheeled_vehicle import (
 from ...core.measurements import GpsReading
 from ...core.track import Track
 from ..wheeled.config import WHEELED_KINDS
-from ..wheeled.ground import GroundModel, surfaces_from_scene, validate_surfaces
+from ..wheeled.ground import (
+    GroundModel,
+    SurfaceZone,
+    surfaces_from_scene,
+    validate_surfaces,
+)
 from ..wheeled.spawn import (
     kinematic_spawn_pose,
     spawn_pose,
     spawn_xy_yaw,
     validate_spawn_points,
 )
-from .config import WORLD_ELEVATION_M, load_drone_config, wind_effects_enabled
+from .config import (
+    WORLD_ELEVATION_M,
+    DroneConfig,
+    load_drone_config,
+    wind_effects_enabled,
+)
 
 # Physics engine, written explicitly so a Gazebo upgrade cannot change it
 # silently. These are gz-sim 8 / gz-physics 7's own defaults (verified: an
@@ -50,7 +64,7 @@ DART_SOLVER = "dantzig"
 RESERVED_NAMES = frozenset({"drone", "ground", "terrain", *WHEELED_KINDS})
 
 
-def load_scene(path):
+def load_scene(path: str | Path) -> dict[str, Any]:
     scene = json.loads(Path(path).read_text())
     names = set()
     for obstacle in scene["obstacles"]:
@@ -100,7 +114,7 @@ def load_scene(path):
     return scene
 
 
-def _check_appearance(obstacle, name):
+def _check_appearance(obstacle: dict[str, Any], name: str) -> None:
     """Optional ``texture``, ``color`` (RGB 0..1), and ``visual_only`` (a
     marking without collision, e.g. a floor patch); validated in place."""
     if "texture" in obstacle:
@@ -111,7 +125,7 @@ def _check_appearance(obstacle, name):
         raise ValueError(f"{name}: visual_only must be true or false")
 
 
-def _check_reflectivity(value, name):
+def _check_reflectivity(value: object, name: str) -> None:
     """Optional lidar reflectivity: positive; above 1 means retroreflective."""
     if value is not None and (
         isinstance(value, bool)
@@ -121,7 +135,9 @@ def _check_reflectivity(value, name):
         raise ValueError(f"{name}: reflectivity must be in (0, 10]")
 
 
-def add_moving_obstacle(world, entry, mass_kg=1000.0):
+def add_moving_obstacle(
+    world: ET.Element, entry: Mapping[str, Any], mass_kg: float = 1000.0
+) -> ET.Element:
     """Heavy, gravity-free box driven by Gazebo's VelocityControl system.
 
     The mass makes the drone, not the obstacle, yield in collisions; Python
@@ -146,19 +162,24 @@ def add_moving_obstacle(world, entry, mass_kg=1000.0):
     return model
 
 
-def moving_obstacle_sdf(entry):
+def moving_obstacle_sdf(entry: Mapping[str, Any]) -> str:
     """Standalone SDF text for spawning a moving obstacle at run time."""
     root = ET.Element("sdf", version="1.9")
     add_moving_obstacle(root, entry)
     return ET.tostring(root, encoding="unicode")
 
 
-def scene_terrain(scene):
+def scene_terrain(scene: Mapping[str, Any]) -> Terrain | None:
     """Terrain object for a loaded scene, or None for flat ground."""
     return Terrain(scene["terrain"]) if "terrain" in scene else None
 
 
-def add_terrain(world, terrain, mesh_path, reflectivity=None):
+def add_terrain(
+    world: ET.Element,
+    terrain: Terrain,
+    mesh_path: Path,
+    reflectivity: float | None = None,
+) -> None:
     """Static mesh model for the terrain; collision and visual share the mesh."""
     terrain.write_obj(mesh_path)
     model = element(world, "model", name="terrain")
@@ -183,15 +204,15 @@ OBSTACLE_COLOR = ".65 .45 .3 1"
 
 
 def add_box(
-    link,
-    name,
-    size,
-    color,
-    texture,
+    link: ET.Element,
+    name: str,
+    size: Sequence[float],
+    color: str,
+    texture: dict[str, Any] | None,
     texture_dir: Path,
-    pose="0 0 0 0 0 0",
-    collision=True,
-    reflectivity=None,
+    pose: str = "0 0 0 0 0 0",
+    collision: bool = True,
+    reflectivity: float | None = None,
 ) -> None:
     """A plain box, or with ``texture`` a textured one: the tile PNG and
     box mesh are written to ``texture_dir`` as ``<name>.png``/``.obj``."""
@@ -206,7 +227,9 @@ def add_box(
     textured_box(link, name, size, mesh, image, pose, collision, reflectivity)
 
 
-def add_obstacle(world, obstacle, texture_dir: Path) -> None:
+def add_obstacle(
+    world: ET.Element, obstacle: Mapping[str, Any], texture_dir: Path
+) -> None:
     """Static box obstacle with its colour, texture, and collision setting."""
     name = obstacle["name"]
     model = element(world, "model", name=name)
@@ -271,7 +294,7 @@ def add_ground(world: ET.Element, scene: dict, texture_dir: Path) -> None:
         )
 
 
-def world_elevation_m(path):
+def world_elevation_m(path: str | Path) -> float:
     """Spherical-coordinates elevation of an SDF world in metres (0 if absent)."""
     text = ET.parse(path).findtext("./world/spherical_coordinates/elevation")
     return 0.0 if text is None else float(text)
@@ -294,7 +317,7 @@ SURFACE_DEFAULT_COLOR = ".55 .55 .5 1"
 SURFACE_LAYER_M = 0.002
 
 
-def zone_mesh(zone):
+def zone_mesh(zone: SurfaceZone) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
     """Flat triangle mesh of a surface zone: vertices (n×2) and faces (m×3).
 
     Rectangles are two triangles; strips are a ribbon of quads whose edge
@@ -337,7 +360,9 @@ def zone_mesh(zone):
     return vertices, np.asarray(faces, np.int64)
 
 
-def write_zone_obj(path, vertices, faces):
+def write_zone_obj(
+    path: Path, vertices: NDArray[np.float64], faces: NDArray[np.int64]
+) -> None:
     """Wavefront OBJ of a flat mesh with upward normals (DART-safe format)."""
     lines = [f"v {x:.3f} {y:.3f} 0" for x, y in vertices]
     lines.append("vn 0 0 1")
@@ -345,7 +370,9 @@ def write_zone_obj(path, vertices, faces):
     Path(path).write_text("\n".join(lines) + "\n")
 
 
-def add_surface_visuals(world, scene, mesh_dir):
+def add_surface_visuals(
+    world: ET.Element, scene: Mapping[str, Any], mesh_dir: Path
+) -> None:
     """Visual-only meshes for flat-ground surface zones (no collision), one
     per zone in ``mesh_dir`` (``surface_<k>.obj``), layered in zone order.
 
@@ -373,28 +400,37 @@ def add_surface_visuals(world, scene, mesh_dir):
         element(material, "diffuse", color)
 
 
-def _add_wheeled(world, scene, config, terrain, mesh_dir):
+def _add_wheeled(
+    world: ET.Element,
+    scene: dict[str, Any],
+    config: DroneConfig,
+    terrain: Terrain | None,
+    mesh_dir: Path,
+) -> None:
     """The wheeled vehicle, its wrench system, and surface visuals."""
+    vehicle = config.wheeled
+    if vehicle is None:
+        raise ValueError("no wheeled vehicle configured")
     plugin(world, "apply-link-wrench", "ApplyLinkWrench")
     add_surface_visuals(world, scene, mesh_dir)
     ground = GroundModel.from_scene(scene, terrain)
     x, y, yaw = spawn_xy_yaw(config.data, scene)
-    pose = spawn_pose(config.wheeled, ground, x, y, yaw)
-    build_wheeled_vehicle(world, config.wheeled, config.data, pose)
+    pose = spawn_pose(vehicle, ground, x, y, yaw)
+    build_wheeled_vehicle(world, vehicle, config.data, pose)
     names = {obstacle["name"] for obstacle in scene["obstacles"]}
     opponents = config.data["ground_vehicle"]["opponents"]
     kinematic = opponents["mode"] == "kinematic"
     for index in range(1, opponents["count"] + 1):
-        name = opponent_name(config.wheeled, index)
+        name = opponent_name(vehicle, index)
         if name in names:
             raise ValueError(f"scene obstacle name {name!r} is used by an opponent")
         x, y, yaw = spawn_xy_yaw(config.data, scene, offset=index)
         place = kinematic_spawn_pose if kinematic else spawn_pose
         build_wheeled_vehicle(
             world,
-            config.wheeled,
+            vehicle,
             config.data,
-            place(config.wheeled, ground, x, y, yaw),
+            place(vehicle, ground, x, y, yaw),
             name=name,
             sensors=False,
             odometry_topic=OPPONENT_ODOMETRY_TOPIC.format(name=name),
@@ -404,8 +440,12 @@ def _add_wheeled(world, scene, config, terrain, mesh_dir):
 
 
 def build_world(
-    scene, output, render_sensors=False, control_mode="velocity", config=None
-):
+    scene: dict[str, Any],
+    output: Path,
+    render_sensors: bool = False,
+    control_mode: str = "velocity",
+    config: DroneConfig | None = None,
+) -> Path:
     config = config or load_drone_config(render_sensors=render_sensors)
     root = ET.Element("sdf", version="1.9")
     world = element(root, "world", name="robotlab")

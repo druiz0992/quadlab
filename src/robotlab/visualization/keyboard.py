@@ -1,13 +1,20 @@
 """Focused Tk keyboard window; no global keyboard hooks or control algorithms."""
 
+from collections.abc import Iterable, Mapping
+from typing import Any
+
 from ..control.manual import FlightCommand
 
 # Display names for keys whose Tk keysym is a word.
 KEY_LABELS = {"bracketleft": "[", "bracketright": "]"}
 
 
+# (key, internal name, label, whether it can be used in this run)
+KeyEntry = tuple[str, str, str, bool]
+
+
 class KeyboardWindow:
-    def __init__(self):
+    def __init__(self) -> None:
         import tkinter as tk
 
         try:
@@ -19,9 +26,9 @@ class KeyboardWindow:
         self.root.title("RobotLab — keyboard flight")
         self.root.geometry("340x380")
         self.root.attributes("-topmost", True)
-        self.keys = set()
-        self.pilot_rates = None
-        self.releases = {}
+        self.keys: set[str] = set()
+        self.pilot_rates: Mapping[str, float] | None = None
+        self.releases: dict[str, str] = {}
         self.closed = False
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         tk.Label(
@@ -40,18 +47,18 @@ class KeyboardWindow:
         tk.Label(
             self.root, textvariable=self.effects_text, justify="left", font=("mono", 9)
         ).pack(pady=4)
-        self.effects = []  # (key, name, label, available)
-        self.actions = []  # one-shot (key, name, label, available)
-        self.pending_actions = []
-        self.effect_state = {}
-        self.pending_toggles = []
+        self.effects: list[KeyEntry] = []
+        self.actions: list[KeyEntry] = []  # one-shot keys
+        self.pending_actions: list[str] = []
+        self.effect_state: dict[str, bool] = {}
+        self.pending_toggles: list[tuple[str, bool]] = []
         self.root.bind("<KeyPress>", self._press)
         self.root.bind("<KeyRelease>", self._release)
         self.root.bind("<FocusOut>", self._clear)
         self.root.bind("<Button-1>", lambda event: self.root.focus_set())
         self.root.after_idle(self.root.focus_set)
 
-    def _press(self, event):
+    def _press(self, event: Any) -> None:
         key = event.keysym if len(event.keysym) > 1 else event.keysym.lower()
         if key == "Escape":
             self.close()
@@ -62,35 +69,37 @@ class KeyboardWindow:
             self.keys.add(key)
         self._toggle_effect(key)
 
-    def _release(self, event):
+    def _release(self, event: Any) -> None:
         key = event.keysym if len(event.keysym) > 1 else event.keysym.lower()
         if key in self.releases:
             self.root.after_cancel(self.releases.pop(key))
         # X11 key repeat can emit release/press pairs; defer until idle.
         self.releases[key] = self.root.after_idle(lambda: self._finish_release(key))
 
-    def _finish_release(self, key):
+    def _finish_release(self, key: str) -> None:
         self.releases.pop(key, None)
         self.keys.discard(key)
 
-    def _clear(self, event=None):
+    def _clear(self, event: Any = None) -> None:
         for callback in self.releases.values():
             self.root.after_cancel(callback)
         self.releases.clear()
         self.keys.clear()
 
-    def configure_effects(self, effects, state):
+    def configure_effects(
+        self, effects: Iterable[KeyEntry], state: Mapping[str, bool]
+    ) -> None:
         """Show effect switches: effects is [(key, name, label, available)]."""
         self.effects = list(effects)
         self.effect_state = dict(state)
         self._show_effects()
 
-    def configure_actions(self, actions):
+    def configure_actions(self, actions: Iterable[KeyEntry]) -> None:
         """One-shot keys such as battery refill: [(key, name, label, available)]."""
         self.actions = list(actions)
         self._show_effects()
 
-    def _toggle_effect(self, key):
+    def _toggle_effect(self, key: str) -> None:
         for action_key, name, _, available in getattr(self, "actions", []):
             if key == action_key and available:
                 self.pending_actions.append(name)
@@ -100,7 +109,7 @@ class KeyboardWindow:
                 self.pending_toggles.append((name, self.effect_state[name]))
                 self._show_effects()
 
-    def _show_effects(self):
+    def _show_effects(self) -> None:
         lines = []
         for key, name, label, available in self.effects:
             state = "ON" if self.effect_state[name] else "off"
@@ -111,21 +120,21 @@ class KeyboardWindow:
         if hasattr(self, "effects_text"):
             self.effects_text.set("\n".join(lines))
 
-    def winch_rate(self):
+    def winch_rate(self) -> int:
         """Held winch keys: W lowers (+1), S raises (−1), both or none 0."""
         return ("w" in self.keys) - ("s" in self.keys)
 
-    def drain_actions(self):
+    def drain_actions(self) -> list[str]:
         """Return and clear one-shot actions pressed since the last call."""
         actions, self.pending_actions = self.pending_actions, []
         return actions
 
-    def drain_toggles(self):
+    def drain_toggles(self) -> list[tuple[str, bool]]:
         """Return and clear effect switches pressed since the last call."""
         toggles, self.pending_toggles = self.pending_toggles, []
         return toggles
 
-    def poll(self):
+    def poll(self) -> FlightCommand:
         if not self.closed:
             self.root.update()
             if not self.closed:
@@ -140,13 +149,13 @@ class KeyboardWindow:
                     self.input_status.set(text)
         return FlightCommand.from_keys(self.keys, self.pilot_rates)
 
-    def show_position(self, position):
+    def show_position(self, position: Iterable[float]) -> None:
         if not self.closed:
             text = "Position: " + ", ".join(f"{v:.1f}" for v in position) + " m"
             if text != self.status.get():
                 self.status.set(text)
 
-    def close(self):
+    def close(self) -> None:
         if not self.closed:
             self._clear()
             self.closed = True

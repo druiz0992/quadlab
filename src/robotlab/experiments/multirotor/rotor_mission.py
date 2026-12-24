@@ -225,6 +225,8 @@ class RotorMission:
             remaining, voltage = reading.remaining_pct, reading.voltage_v
         else:  # ideal measurement from the battery model
             battery = parts.powertrain.battery_state()
+            if battery is None:
+                raise RuntimeError("The battery failsafe needs a battery model")
             remaining, voltage = 100.0 * battery.soc, battery.terminal_v
         terrain = parts.terrain
         ground = 0.0 if terrain is None else float(terrain.height(*position[:2]))
