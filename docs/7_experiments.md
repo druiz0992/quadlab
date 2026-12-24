@@ -684,8 +684,8 @@ best; ties are not marked), and listing excluded runs. Sweeping
 compares algorithms: `configs/experiments/controllers_square.json` flies
 the built-in and example controllers on three randomized vehicles each
 (52 s wall). Result: tracking RMSE 0.67 ± 0.08 m (built-in) against
-1.30 ± 0.20 m (example), peak tilt 8.5° against 9.8°, while the example
-commands smoother thrust (rotor slew 0.56 against 0.86 N/s).
+1.30 ± 0.20 m (example), peak tilt 8.6° against 9.7°, while the example
+commands smoother thrust (rotor slew 0.56 against 0.87 N/s).
 
 `batch-results.json` holds every run, with its health verdict and
 findings, and, per parameter group, the count, mean, standard deviation,

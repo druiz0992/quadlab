@@ -228,12 +228,23 @@ per run from `seed`. Each draw is N(0, σ²) truncated at ±3σ, and fraction
 | Key | Units | Perturbs |
 | --- | --- | --- |
 | `mass_fraction_std` | – | body mass × (1 + δ) |
-| `inertia_fraction_std` | – | each principal inertia × (1 + δ) |
+| `inertia_fraction_std` | – | how far the mass spreads along each body axis × (1 + δ); the inertia follows from it (below) |
 | `center_of_mass_std_m` | m, per axis | centre-of-mass offset + δ |
 | `rotor_thrust_fraction_std` | – | each rotor's thrust coefficient × (1 + δ) |
 | `rotor_moment_fraction_std` | – | each rotor's moment ratio × (1 + δ) |
 | `motor_time_constant_fraction_std` | – | motor rise and fall time constants × (1 + δ) |
 | `imu_mount_rotation_std_deg` | deg, per axis | true IMU mount rotation + δ (the context keeps the nominal mount) |
+
+No real body has one moment of inertia larger than the other two together:
+(1, 1, 3) is impossible. The draws therefore change the mass spread along x,
+y, and z, and compute the inertia from it. Every seed then gives a possible
+body.
+
+*Migration (2026-12-24):* before, each inertia was scaled directly, and about
+6 % of the seeds of `randomized.json` gave an impossible body. The same seed
+now gives a different inertia; all other draws are unchanged. The recorded
+draw `inertia_factors` is now `second_moment_factors` (factors of the mass
+spread), as for wheeled robots.
 
 The draws and true values go into `drone-resolved.json` (`randomized_truth`)
 and `summary.json` (`randomization`). Evaluation uses the true mass and IMU
@@ -247,7 +258,7 @@ Verified in lockstep:
   (m·g·c / K_att) and settle at 0.67 m along x after 20 s, against 0.69 m
   predicted (g·tan(e) / K_pos).
 - **Randomized square:** six randomized vehicles flew the square with
-  0.48 ± 0.15 m tracking RMSE, against 0.10 m for the nominal vehicle.
+  0.43 ± 0.26 m tracking RMSE, against 0.10 m for the nominal vehicle.
 
 ### Timing limits
 

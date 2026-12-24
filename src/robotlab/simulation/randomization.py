@@ -11,7 +11,7 @@ Draws (seeded, fixed order, each N(0, σ²) truncated at ±3σ):
 | Quantity | True value |
 | --- | --- |
 | body mass | nominal × (1 + δ), δ ~ ``mass_fraction_std`` |
-| principal inertias | each × (1 + δ), ``inertia_fraction_std`` |
+| principal inertias | from the scaled mass spread along each body axis, see below; ``inertia_fraction_std`` |
 | centre of mass | nominal offset + δ per axis, ``center_of_mass_std_m`` (m) |
 | per-rotor thrust coefficient | nominal × scale × (1 + δ), ``rotor_thrust_fraction_std`` |
 | per-rotor reaction moment ratio | nominal × scale × (1 + δ), ``rotor_moment_fraction_std`` |
@@ -19,6 +19,17 @@ Draws (seeded, fixed order, each N(0, σ²) truncated at ±3σ):
 | IMU mount rotation | nominal + δ per axis (deg), ``imu_mount_rotation_std_deg`` |
 
 The draws are returned for ``drone-resolved.json`` so runs can be analysed.
+
+Inertia: no real body has one moment of inertia larger than the other two
+together. Scaling the three moments separately can break this rule. For
+example, (0.03, 0.03, 0.05) could become (0.024, 0.024, 0.055). So the draws
+scale how far the mass spreads along each axis instead:
+
+- S_x = ∫x² dm = (I_yy + I_zz − I_xx) / 2, and the same for y and z;
+- each S is multiplied by its own (1 + δ);
+- the new inertia is I_xx = S_y + S_z, and the same for y and z.
+
+Any positive S gives a possible body, so every seed is valid.
 
 Wheeled robots (rover, car, tractor) use ``ground_vehicle.randomization``
 instead (the multirotor section stays disabled); the true
@@ -28,7 +39,7 @@ ones ``context.wheeled``:
 | Quantity | True value |
 | --- | --- |
 | chassis mass | nominal × (1 + δ), ``mass_fraction_std`` |
-| principal inertias | from the principal second moments of the mass distribution, S_x = ∫x² dm = (I_yy + I_zz − I_xx)/2 and cyclic, each × (1 + δ), ``inertia_fraction_std``; I_xx = S_y + S_z and cyclic. Scaling the inertias themselves can break the triangle inequality (a flat car body has I_zz ≈ I_xx + I_yy; Gazebo then refuses the world) |
+| principal inertias | as for the multirotor, ``inertia_fraction_std`` |
 | centre of mass | moved by δ per axis (m), ``center_of_mass_std_m``: the wheels, collision box, and hitch points move by −δ in body axes (the body origin is the centre of mass) |
 | tyre friction | longitudinal and lateral μ × (1 + δ), ``tyre_friction_fraction_std`` |
 | drive torque and power limits | × (1 + δ), ``drive_torque_fraction_std`` |
@@ -64,7 +75,7 @@ def randomize_data(data: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]
     tau = 1 + _normal(rng, r["motor_time_constant_fraction_std"], 2)
     imu = _normal(rng, r["imu_mount_rotation_std_deg"], 3)
     v["body_mass_kg"] *= float(mass)
-    v["body_inertia_kg_m2"] = (np.asarray(v["body_inertia_kg_m2"]) * inertia).tolist()
+    v["body_inertia_kg_m2"] = _scaled_inertia(v["body_inertia_kg_m2"], inertia)
     v["center_of_mass_offset_m"] = (
         np.asarray(v["center_of_mass_offset_m"]) + com
     ).tolist()
@@ -80,7 +91,7 @@ def randomize_data(data: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]
     mount["rotation_deg"] = (np.asarray(mount["rotation_deg"]) + imu).tolist()
     draws = dict(
         mass_factor=float(mass),
-        inertia_factors=inertia.tolist(),
+        second_moment_factors=inertia.tolist(),
         center_of_mass_shift_m=com.tolist(),
         rotor_thrust_factors=thrust.tolist(),
         rotor_moment_factors=moment.tolist(),
@@ -132,16 +143,15 @@ def randomize_wheeled_data(
 
 
 def _scaled_inertia(inertia_kg_m2: list[float], factors: np.ndarray) -> list[float]:
-    """Principal inertias with the second moments S scaled by ``factors``
-    (see module docs); raises ValueError for a nominal inertia that
-    violates the triangle inequality."""
+    """Principal inertias after scaling the mass spread S along x, y, z by
+    ``factors`` (see module docs). Raises ValueError if the given inertia is
+    already impossible (one moment larger than the other two together)."""
     i = np.asarray(inertia_kg_m2, float)
     second = (i.sum() - 2 * i) / 2  # S_x = (I_yy + I_zz - I_xx) / 2, cyclic
-    if np.any(second < 0):
-        raise ValueError(
-            "ground_vehicle.chassis.inertia_kg_m2 violates the triangle inequality"
-        )
-    scaled = second * factors
+    if np.any(second < -1e-12):
+        raise ValueError("Nominal body inertia violates the triangle inequality")
+    # A flat body has S = 0 on one axis; rounding can make it slightly negative.
+    scaled = np.maximum(second, 0.0) * factors
     return (scaled.sum() - scaled).tolist()  # I_xx = S_y + S_z, cyclic
 
 
