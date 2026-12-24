@@ -88,6 +88,22 @@ def test_a_run_without_commands_shows_only_its_motion(tmp_path: Path) -> None:
     assert len(draw_flights([flight]).subfigs[1].axes) == 1
 
 
+def test_a_biped_run_can_be_read(tmp_path: Path) -> None:
+    rows = [
+        dict(
+            sim_time_ns=k * 20_000_000,
+            position_m=[0.1 * k, 0, 0.2],
+            quaternion_xyzw=TILTED_30_DEG,
+        )
+        for k in range(5)
+    ]
+    _write(tmp_path / "telemetry.jsonl", rows)
+    _write(tmp_path / "commands.jsonl", [dict(sim_time_ns=0, joint_target_rad=[0.0])])
+    flight = load_curves(tmp_path, "biped", TimeRange())
+    np.testing.assert_allclose(flight.path_m[-1], [0.4, 0])
+    np.testing.assert_allclose(flight.over_time[TILT].time_s[-1], 0.08)
+
+
 def test_picture_and_table_of_two_runs(tmp_path: Path) -> None:
     runs = [_flight(tmp_path / "a"), _flight(tmp_path / "b", 0.6)]
     output = tmp_path / "new" / "compare.png"

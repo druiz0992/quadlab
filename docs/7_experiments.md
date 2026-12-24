@@ -447,7 +447,8 @@ It also prints the typical (root mean square) and the largest value of each.
   Use it when the start of a flight makes the rest look flat.
 - The file ending chooses the format: `.png`, `.svg`, or `.pdf`. An existing picture is
   overwritten; without `--output` it is `outputs/plot.png`.
-- A graph without data is left out. Cars, for example, show the path and the tilt.
+- A graph without data is left out. Wheeled and two-legged robots show the
+  path and the tilt.
 - Fly the same mission in [lockstep](2_simulation.md#lockstep-simulation), or you compare
   luck.
 - For one flight in detail use Rerun. For more than three, use

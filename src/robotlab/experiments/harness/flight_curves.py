@@ -1,8 +1,9 @@
 """Read finished runs, and compare them in one picture (``robotlab-plot``).
 
-Uses files that every Gazebo run writes: ``telemetry.jsonl`` (true motion),
+Uses files that every run writes: ``telemetry.jsonl`` (true motion),
 ``commands.jsonl`` (wanted position and rotor thrust), and, with an
-estimator, ``estimates.jsonl``. What a run does not have is left out: cars
+estimator, ``estimates.jsonl``. MuJoCo runs (bipeds) name the columns of
+``telemetry.jsonl`` differently; both are read. What a run does not have is left out: cars
 have no wanted position here, for example.
 """
 
@@ -78,9 +79,7 @@ def load_curves(run: Path, name: str, shown: TimeRange) -> FlightCurves:
     telemetry = _rows(run / "telemetry.jsonl")
     if not telemetry:
         raise ValueError(f"{run} has no telemetry.jsonl with a recorded flight")
-    time = np.array([row["time"] for row in telemetry], float)
-    position = np.array([row["position"] for row in telemetry], float)
-    attitude = Rotation.from_quat([row["quaternion"] for row in telemetry])
+    time, position, attitude = _motion(telemetry)
     curves = {TILT: Curve(time, _tilt_deg(attitude))}
     commands = _rows(run / "commands.jsonl")
     wanted = _wanted(time, commands)
@@ -113,6 +112,21 @@ def _rows(path: Path) -> list[dict[str, Any]]:
         return []
     with path.open() as stream:
         return [json.loads(line) for line in stream]
+
+
+def _motion(telemetry: list[dict[str, Any]]) -> tuple[Array, Array, Rotation]:
+    """Time (s), position (m), and attitude from a Gazebo or MuJoCo run."""
+    if "sim_time_ns" in telemetry[0]:  # MuJoCo
+        time = np.array([row["sim_time_ns"] for row in telemetry], float) * 1e-9
+        position, quaternion = "position_m", "quaternion_xyzw"
+    else:
+        time = np.array([row["time"] for row in telemetry], float)
+        position, quaternion = "position", "quaternion"
+    return (
+        time,
+        np.array([row[position] for row in telemetry], float),
+        Rotation.from_quat([row[quaternion] for row in telemetry]),
+    )
 
 
 def _tilt_deg(attitude: Rotation) -> Array:
