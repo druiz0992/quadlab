@@ -298,6 +298,16 @@ robotlab-replay outputs/rec --output outputs/rec-cmp --estimator gps_imu_ekf \
 # several estimators in one live run: configs/algorithms/ekf_with_observers.json
 ```
 
+Record a flight with camera images, and write it as a EuRoC sequence for visual odometry
+tools such as FusionLab ([7 Experiments](7_experiments.md#export-for-visual-odometry-euroc)).
+
+```bash
+robotlab --headless --render-sensors --control-mode rotor-thrust \
+  --scene worlds/textured_yard.json --drone configs/missions/square.json \
+  --drone configs/algorithms/record_all.json --duration 20 --output outputs/vo-rec
+robotlab-export-euroc outputs/vo-rec --output outputs/vo-euroc
+```
+
 Check a [dynamics model](12_dynamics.md) against a flight:
 
 ```bash

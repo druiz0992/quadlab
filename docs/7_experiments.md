@@ -536,6 +536,46 @@ Results: `metrics.json`, `estimates.jsonl`, `algorithm-debug.jsonl`,
 `replay-settings.json`, and `replay-summary.json`. Recordings from before 2026-10-25 still
 work; settings that no longer exist are left out and listed in `migrated_settings`.
 
+### Export for visual odometry (EuRoC)
+
+`robotlab-export-euroc` writes a recorded flight with camera images as a **EuRoC**
+sequence: the folder layout of ETH's EuRoC drone datasets. Visual and visual-inertial
+odometry tools read it, for example FusionLab (`fusionlab import-euroc`), VINS-Fusion,
+and ORB-SLAM3. You get the images, the IMU readings, and the exact truth to score
+against.
+
+```bash
+robotlab --headless --render-sensors --control-mode rotor-thrust \
+  --scene worlds/textured_yard.json --drone configs/missions/square.json \
+  --drone configs/algorithms/record_all.json --duration 20 --output outputs/vo-rec
+robotlab-export-euroc outputs/vo-rec --output outputs/vo-euroc
+```
+
+| File | Contents |
+| --- | --- |
+| `mav0/cam0/data.csv`, `data/<time>.png` | The camera images, RGB, with every effect you configured (noise, distortion, blur, rolling shutter) |
+| `mav0/cam0/sensor.yaml` | Image size, focal length, centre, distortion (k1, k2, p1, p2), and the camera's pose relative to the IMU (`T_BS`). Exact values |
+| `mav0/imu0/data.csv`, `sensor.yaml` | The raw IMU readings (rad/s, m/s²), and the noise values of `sensors.imu.error_model` |
+| `mav0/state_groundtruth_estimate0/data.csv` | The true IMU pose, velocity, and the IMU biases |
+| `mav0/robotlab.json` | Where it came from, and what EuRoC has no place for: camera latency, exposure, rolling shutter |
+
+Good to know:
+
+- Record with `"record_bus": "all"` and `--render-sensors`. `light` leaves the images out,
+  and the export then stops with an error.
+- Pick a scene with textures, such as `worlds/textured_yard.json`. Plain-coloured walls give a
+  camera nothing to follow.
+- Times are simulation nanoseconds from the start of the run. A frame's time is when it was
+  taken, not when it arrived.
+- In EuRoC the "body" is the IMU. The export refuses an IMU away from the body's centre, a
+  fisheye lens, and a nonzero `k3`, because EuRoC cannot describe them.
+- The recording takes a lot of disk: about 12 MB per second of flight for the 320 × 240
+  camera at 10 Hz (`replay.jsonl` keeps every pixel as text). The PNG export is much smaller.
+
+**Result** (2026-12-25): the 20 s command above gives 201 images. FusionLab's camera-only
+visual odometry followed 181 of them, in 3 pieces of 1.9 s, 4.2 s, and 11.7 s, with
+position errors of 0.10 m, 0.06 m, and 0.49 m after aligning each piece to the truth.
+
 ## Batch experiments and baselines
 
 ```bash

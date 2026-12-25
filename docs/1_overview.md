@@ -72,7 +72,8 @@ src/robotlab/
 │                           #   (batch.py), `robotlab-replay` (replay.py), `robotlab-magcal`
 │                           #   (magcal.py), `robotlab-imucal` (imucal.py),
 │                           #   `robotlab-eval-estimators` (eval_estimators.py),
-│                           #   `robotlab-check-model` (check_model.py), `robotlab-plot` (plot.py); shared exit
+│                           #   `robotlab-check-model` (check_model.py), `robotlab-plot` (plot.py),
+│                           #   `robotlab-export-euroc` (export_euroc.py); shared exit
 │                           #   statuses and SIGTERM handling (common.py)
 ├── core/                   # Small shared types: frames, gravity, vehicle properties,
 │                           #   measurement samples and every bus payload type
@@ -170,7 +171,8 @@ src/robotlab/
 │   ├── harness/            # What plug-in authors use: algorithms.py (loading, context,
 │   │                       #   runner, estimate-driven state), algorithm_debug.py, algorithm_errors.py,
 │   │                       #   run_evaluation.py (metrics.json), replay.py and
-│   │                       #   replay_log.py (robotlab-replay), comparison.py,
+│   │                       #   replay_log.py (robotlab-replay), euroc_export.py
+│   │                       #   (robotlab-export-euroc), comparison.py,
 │   │                       #   batch.py (robotlab-batch), observers.py (extra live
 │   │                       #   estimators), estimator_benchmark.py (scenario benchmark)
 │   ├── common/             # Shared by several robots: run_setup.py (option checks, world),
