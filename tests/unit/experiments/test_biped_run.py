@@ -219,6 +219,28 @@ def test_sensors_only_source_hides_the_trunk(tmp_path: Path) -> None:
     assert summary["control"]["state_source"] == "sensors"
 
 
+def test_estimate_source_gives_the_filter_attitude_not_truth(tmp_path: Path) -> None:
+    settings = {"algorithms": {"control_state_source": "estimate"}}
+    loop = mission(tmp_path, settings, 1.0)
+    recorder = _Recorder()
+    loop.parts.controller = recorder
+    summary = loop.run()
+    # Before the first IMU sample there is no estimate; afterwards there is.
+    assert recorder.states[0].attitude_xyzw is None
+    later = recorder.states[5:]
+    assert all(s.trunk is None and s.source == "estimate" for s in later)
+    control = summary["control"]
+    assert control["state_source"] == "estimate"
+    attitude = control["attitude_filter"]
+    assert attitude["updates"] > 200 and attitude["tilt_gain_per_s"] == 5.0
+    # The standing test biped barely tilts: the estimate stays close to truth.
+    assert attitude["tilt_error_deg"]["max"] < 2.0
+    assert (
+        mission(tmp_path / "t", duration_s=0.1).run()["control"]["attitude_filter"]
+        is None
+    )
+
+
 def test_out_of_range_targets_are_clipped_and_counted(tmp_path: Path) -> None:
     loop = mission(tmp_path, duration_s=0.1)
     loop.parts.controller = _Recorder(target=2.0)

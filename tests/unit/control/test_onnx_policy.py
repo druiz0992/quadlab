@@ -185,6 +185,21 @@ def test_request_overrides_twist_and_twist_waits() -> None:
     np.testing.assert_allclose(command, [-0.1, 0.05, 0.7], atol=1e-7)
 
 
+def test_estimated_attitude_replaces_the_accelerometer() -> None:
+    policy = controller(FakeSession())
+    base = state(trunk_pitch_rad=None)
+    half = 0.2 / 2  # estimated pitch 0.2 rad
+    estimated = LeggedControlState(
+        base.sim_time_ns,
+        base.joints,
+        base.imu,
+        attitude_xyzw=np.array([0, np.sin(half), 0, np.cos(half)]),
+    )
+    assert estimated.source == "estimate"
+    obs = policy.observation(estimated, None)
+    np.testing.assert_allclose(obs[3:6], [np.sin(0.2), 0, -np.cos(0.2)], atol=1e-6)
+
+
 def test_imu_mount_and_sensor_only_gravity() -> None:
     # IMU yawed 90 deg: sensor x is body y.
     s = np.sqrt(0.5)

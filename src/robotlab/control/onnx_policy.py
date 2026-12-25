@@ -20,8 +20,9 @@ The observation is, in order (body axes, SI units; n = policy joints):
 2. ``projected_gravity`` (3): the unit gravity direction in trunk axes,
    Rᵀ (0, 0, −1). With trunk truth (control state source ``truth``) R is
    the true attitude, standing in for the robot's onboard IMU fusion; with
-   ``sensors`` it is −f/|f| of the newest specific force f, which is exact
-   only when the trunk is not accelerating;
+   ``estimate`` R is the IMU attitude filter's estimate; with ``sensors``
+   it is −f/|f| of the newest specific force f, which is exact only when
+   the trunk is not accelerating;
 3. ``joint_pos`` (n): encoder angles minus the default pose;
 4. ``joint_vel`` (n): encoder velocities;
 5. ``actions`` (n): the previous raw action (zeros at first);
@@ -269,6 +270,8 @@ class OnnxPolicyController:
             )
         if state.trunk is not None:
             self._gravity = projected_gravity(state.trunk.quaternion_xyzw)
+        elif state.attitude_xyzw is not None:
+            self._gravity = projected_gravity(state.attitude_xyzw)
         elif state.imu is not None:
             force = self._imu_to_body @ np.asarray(
                 state.imu.payload.best_specific_force_mps2

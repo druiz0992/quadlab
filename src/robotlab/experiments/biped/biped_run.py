@@ -22,6 +22,7 @@ from ...control.legged import LeggedController
 from ...core.algorithms import AlgorithmContext, SensorDescription
 from ...core.measurements import GpsReading
 from ...core.vehicle import DroneProperties
+from ...estimation.attitude import TiltFilter
 from ...evaluation.biped_health import BipedHealth
 from ...sensors.bus import SensorBus, STREAMS
 from ...sensors.imu.errors import ImuErrorModel
@@ -195,6 +196,22 @@ def _parts(
         health=BipedHealth(settings["health"]),
         output=output,
         duration_s=duration_s,
+        **_attitude_parts(settings, context),
+    )
+
+
+def _attitude_parts(
+    settings: dict[str, Any], context: AlgorithmContext
+) -> dict[str, Any]:
+    """The tilt filter and IMU-to-trunk rotation for control state source
+    ``estimate`` (ValueError without an IMU); nothing otherwise."""
+    if settings["algorithms"]["control_state_source"] != "estimate":
+        return {}
+    if "imu" not in context.sensors:
+        raise ValueError('control_state_source "estimate" needs sensors.imu enabled')
+    return dict(
+        attitude=TiltFilter(settings["biped"]["attitude_filter"]),
+        imu_to_body=context.sensors["imu"].to_body()[0],
     )
 
 

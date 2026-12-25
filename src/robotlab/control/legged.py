@@ -50,17 +50,24 @@ class LeggedControlState:
     ``joints`` and ``imu`` are the newest delivered bus samples (None before
     the first one arrives; each carries its own measurement time).
     ``trunk`` is None unless the control state source is ``truth``.
+    ``attitude_xyzw`` is an *estimated* body-to-world attitude (x, y, z, w)
+    from the IMU alone (source ``estimate``, estimation/attitude.py), never
+    truth; its yaw is not observable and drifts.
     """
 
     sim_time_ns: int
     joints: Sample[JointStateReading] | None
     imu: Sample[ImuReading] | None
     trunk: TrunkState | None = None
+    attitude_xyzw: NDArray[np.float64] | None = None
 
     @property
     def source(self) -> str:
-        """``truth`` when the trunk truth is included, else ``sensors``."""
-        return "sensors" if self.trunk is None else "truth"
+        """``truth`` with the trunk truth, ``estimate`` with an estimated
+        attitude, else ``sensors``."""
+        if self.trunk is not None:
+            return "truth"
+        return "sensors" if self.attitude_xyzw is None else "estimate"
 
 
 @dataclass(frozen=True)

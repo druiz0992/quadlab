@@ -66,9 +66,8 @@ from this page.
    policies with the motors they were trained with. It does not make
    `velstand` walk faster: Pollen's own simulation with BAM is as slow
    ([9 Bipeds](9_bipeds.md#pollens-policies-onnx_policy)).
-2. An attitude filter, so it can stand on its sensors alone.
-3. The distance sensor and the head camera.
-4. A Gymnasium environment for reinforcement learning.
+2. The distance sensor and the head camera.
+3. A Gymnasium environment for reinforcement learning.
 
 ### Sensors and worlds
 

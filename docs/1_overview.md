@@ -103,6 +103,7 @@ src/robotlab/
 │   ├── magnetometer_calibration.py  # Hard/soft iron and interference fits
 │   ├── imu_calibration.py  # Static IMU calibration fit
 │   ├── smoothing.py        # Smoothing filters: contract, chains, for whom
+│   ├── attitude.py         # IMU tilt filter (bipeds' "estimate" control state)
 │   ├── lie.py              # SO(3) helpers: skew, right Jacobian and its inverse
 │   ├── filter/             # Reusable for any predict/update filter: node (timing, held
 │   │                       #   driving readings), measurement conversion, the `filter`

@@ -43,7 +43,7 @@ BUILTIN_MODELS = {"test_biped": ASSETS_DIR / "test_biped.xml"}
 # Sensor streams a biped publishes on the sensor bus (sensors/bus/__init__.py).
 BIPED_STREAMS = ("imu", "joint_encoders")
 # ``algorithms.control_state_source`` (explained in BIPED_DEFAULTS).
-CONTROL_STATE_SOURCES = ("truth", "sensors")
+CONTROL_STATE_SOURCES = ("truth", "sensors", "estimate")
 
 BIPED_DEFAULTS: dict[str, Any] = {
     "robot": {"kind": "biped"},
@@ -61,6 +61,16 @@ BIPED_DEFAULTS: dict[str, Any] = {
         "control_rate_hz": 50.0,
         # telemetry.jsonl rate; the initial and final states are always kept.
         "record_rate_hz": 50.0,
+        # IMU tilt filter (estimation/attitude.py) run when
+        # algorithms.control_state_source is "estimate".
+        "attitude_filter": {
+            "tilt_gain_per_s": 5.0,
+            "bias_gain_per_s2": 0.05,
+            "accel_trust_band_mps2": 5.0,
+            "accel_time_constant_s": 0.3,
+            "startup_s": 0.5,
+            "startup_gain_factor": 4.0,
+        },
         # --keyboard walking (control/legged_keyboard.py): command maxima and
         # ramp (fraction of the maximum per second of key hold).
         "keyboard": {
@@ -98,7 +108,8 @@ BIPED_DEFAULTS: dict[str, Any] = {
     },
     # Joint-level controller plug-in (control/legged.py): empty holds the
     # start keyframe (built-in ``hold``). ``control_state_source`` ``truth``
-    # also hands the controller the trunk's true pose, ``sensors`` does not.
+    # also hands the controller the trunk's true pose, ``sensors`` does not,
+    # ``estimate`` hands it the IMU tilt filter's attitude instead.
     "algorithms": {
         "controller": "",
         "controller_options": {},
@@ -196,6 +207,13 @@ def validate_biped(data: dict[str, Any]) -> None:
         period_steps(data["sensors"][kind]["rate_hz"], step_ns, f"sensors.{kind}")
     for key, value in biped["keyboard"].items():
         number(value, f"biped.keyboard.{key}", positive=True)
+    for key, value in biped["attitude_filter"].items():
+        number(value, f"biped.attitude_filter.{key}", nonnegative=True)
+    number(
+        biped["attitude_filter"]["accel_trust_band_mps2"],
+        "biped.attitude_filter.accel_trust_band_mps2",
+        positive=True,
+    )
     encoders = data["sensors"]["joint_encoders"]
     count = encoders["counts_per_revolution"]
     if isinstance(count, bool) or not isinstance(count, int) or count < 1:

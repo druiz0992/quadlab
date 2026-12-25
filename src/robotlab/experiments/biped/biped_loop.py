@@ -9,10 +9,13 @@ t = k·Δ:
 1. ``mj_step1``: positions, velocities, and their sensors at t;
 2. joint encoders due at t read the true joints at t (bus ``joint_encoders``);
 3. the sensor bus releases samples due by t; the newest of each stream is
-   kept for the controller;
+   kept for the controller, and with control state source ``estimate``
+   each IMU sample (rotated into trunk axes) updates the tilt filter
+   (estimation/attitude.py);
 4. control due at t calls the controller (control/legged.py) with those
    samples (and the trunk truth when ``algorithms.control_state_source``
-   is ``truth``), clips its targets to the joints' command ranges
+   is ``truth``, or the filter's attitude when it is ``estimate``; its
+   tilt error against truth is only recorded), clips its targets to the joints' command ranges
    (counted per joint), and applies them (``commands.jsonl``);
 5. ``mj_step2``: accelerations at t, then integration to t + Δ;
 6. an IMU sample due at t reads the accelerometer and gyro at t (they
@@ -44,6 +47,7 @@ from numpy.typing import NDArray
 from ...control.legged import LeggedControlState, TrunkState, WalkCommand
 from ...core.legged import JointTargets, LeggedProperties
 from ...core.measurements import ImuReading, Sample
+from ...estimation.attitude import AttitudeEstimate, TiltFilter, tilt_error_deg
 from ...evaluation.biped_health import BipedHealth
 from ...sensors.bus import SensorBus
 from ...sensors.imu.errors import ImuErrorModel
@@ -115,6 +119,10 @@ class BipedParts:
     operator: Operator | None = None
     recorder: StateRecorder | None = None
     wall_clock: Callable[[], float] = field(default=time.perf_counter)
+    # Control state source "estimate": the tilt filter and the rotation
+    # from IMU sensor axes to trunk axes (the IMU mount).
+    attitude: TiltFilter | None = None
+    imu_to_body: NDArray[np.float64] = field(default_factory=lambda: np.eye(3))
 
 
 class BipedLoop:
@@ -145,6 +153,10 @@ class BipedLoop:
             settings["algorithms"]["control_state_source"] == "truth"
         )
         self.latest: dict[str, Sample] = {}
+        self.attitude: AttitudeEstimate | None = None
+        # Tilt error of the estimate against truth at each control tick (deg);
+        # evaluation only, never given to the controller.
+        self.tilt_errors_deg: list[float] = []
         self.limited = {name: 0 for name in parts.properties.joint_names}
         self.control_ticks = 0
         self.last_request: WalkCommand | None = None
@@ -206,6 +218,8 @@ class BipedLoop:
         for kind, sample in bus.advance(t_ns):
             self.latest[kind] = sample
             self.delivered += 1
+            if kind == "imu":
+                self._update_attitude(sample)
         if self._due("control", step):
             self._control(data, truth)
         mujoco.mj_step2(scene.model, data)
@@ -219,6 +233,19 @@ class BipedLoop:
         if self.parts.operator is not None:
             self.parts.operator.after_step(data, t_ns + self.step_ns)
 
+    def _update_attitude(self, sample: Sample) -> None:
+        """Feed one delivered IMU sample, in trunk axes, to the tilt filter."""
+        attitude = self.parts.attitude
+        if attitude is None:
+            return
+        reading = sample.payload
+        rotation = self.parts.imu_to_body
+        self.attitude = attitude.update(
+            sample.sim_time_ns,
+            rotation @ np.asarray(reading.best_angular_rate_rad_s),
+            rotation @ np.asarray(reading.best_specific_force_mps2),
+        )
+
     def _control(self, data: Any, truth: BipedTruth) -> None:
         """Run the controller and apply its clipped targets (module docs)."""
         t_ns = truth.sim_time_ns
@@ -226,11 +253,15 @@ class BipedLoop:
         if self._previous_control_ns is not None:
             dt_s = (t_ns - self._previous_control_ns) * 1e-9
         self._previous_control_ns = t_ns
+        estimate = self.attitude.quaternion_xyzw if self.attitude else None
+        if estimate is not None:
+            self.tilt_errors_deg.append(tilt_error_deg(estimate, truth.quaternion_xyzw))
         state = LeggedControlState(
             sim_time_ns=t_ns,
             joints=self.latest.get("joint_encoders"),
             imu=self.latest.get("imu"),
             trunk=_trunk(truth) if self.truth_for_control else None,
+            attitude_xyzw=estimate,
         )
         request = None
         operator = self.parts.operator
@@ -368,8 +399,30 @@ def _control_summary(loop: BipedLoop) -> dict[str, Any]:
     summary = controller.summary() if hasattr(controller, "summary") else None
     return dict(
         controller=loop.parts.controller_spec,
-        state_source="truth" if loop.truth_for_control else "sensors",
+        state_source=loop.parts.config.data["algorithms"]["control_state_source"],
         ticks=loop.control_ticks,
         limited_commands=loop.limited,
         controller_summary=summary,
+        attitude_filter=_attitude_summary(loop),
+    )
+
+
+def _attitude_summary(loop: BipedLoop) -> dict[str, Any] | None:
+    """The tilt filter's settings and counts, and its tilt error against
+    truth over the control ticks (degrees); None without a filter."""
+    attitude = loop.parts.attitude
+    if attitude is None:
+        return None
+    errors = np.asarray(loop.tilt_errors_deg)
+    return dict(
+        attitude.summary(),
+        tilt_error_deg=(
+            dict(
+                median=float(np.median(errors)),
+                p95=float(np.percentile(errors, 95)),
+                max=float(errors.max()),
+            )
+            if errors.size
+            else None
+        ),
     )

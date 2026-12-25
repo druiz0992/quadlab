@@ -82,3 +82,34 @@ def test_microduck_stands_and_walks_with_velstand(tmp_path: Path) -> None:
     assert 0.4 < at[10.0][0] - at[3.0][0] < 1.0
     held = summary["control"]["controller_summary"]["held_joints"]
     assert held == ([] if len(summary["robot"]["joint_names"]) == 14 else ["mouth"])
+
+
+@pytest.mark.skipif(not POLICY, reason="set ROBOTLAB_MICRODUCK_POLICY to velstand.onnx")
+def test_microduck_walks_on_its_estimated_attitude(tmp_path: Path) -> None:
+    # Verified 2026-12-25 (15-servo model, velstand): with the IMU tilt filter
+    # it walks 60 s without falling; with the raw accelerometer it falls
+    # (6.8 s). 20 s keeps the test short.
+    pytest.importorskip("onnxruntime")
+    layer = tmp_path / "local.json"
+    options = {"policy_path": POLICY, "twist": [0.3, 0.0, 0.0], "twist_after_s": 1.0}
+    layer.write_text(
+        json.dumps(
+            {
+                "biped": {"model_path": MODEL},
+                "algorithms": {
+                    "controller_options": options,
+                    "control_state_source": "estimate",
+                },
+            }
+        )
+    )
+    summary = run(
+        GazeboConfig(
+            drone=("configs/bipeds/microduck_walk.json", str(layer)),
+            output=str(tmp_path / "out"),
+            duration=20.0,
+        )
+    )
+    assert summary is not None and summary["health"]["verdict"] == "ok"
+    attitude = summary["control"]["attitude_filter"]
+    assert attitude["tilt_error_deg"]["median"] < 2.0

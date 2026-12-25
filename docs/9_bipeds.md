@@ -46,7 +46,8 @@ robotlab --config configs/bipeds/microduck_walk.json --keyboard --output outputs
 | `sensors.joint_encoders` | `enabled`, `rate_hz`, `counts_per_revolution`, `velocity_resolution_rad_s`, `position_noise_std_rad` (per sample), `seed` |
 | `sensor_timing` | `imu`, `joint_encoders` latency/jitter/offset, `reorder_window_s`, `seed` |
 | `biped.keyboard` | `max_forward_mps`, `max_left_mps`, `max_yaw_rate_rad_s`, `ramp_per_s` |
-| `algorithms` | `controller`, `controller_options`, `control_state_source` (`truth` or `sensors`) |
+| `algorithms` | `controller`, `controller_options`, `control_state_source` (`truth`, `sensors` or `estimate`; [below](#standing-on-its-own-sensors)) |
+| `biped.attitude_filter` | settings of the IMU tilt filter used with `estimate` ([below](#standing-on-its-own-sensors)) |
 | `health` | `fall_tilt_deg`, `fall_height_fraction` |
 
 **To use your own model** (MJCF), it needs a trunk that moves freely, a place for the IMU, a start pose
@@ -67,8 +68,51 @@ joint (`JointTargets`, rad), 50 times per second.
 | `state` | The newest joint and IMU readings, and the true pose of the trunk (`trunk`) |
 | `request` | The walking command from the keyboard, or None |
 
-With `control_state_source: "sensors"` you don't get the true pose. Angles beyond the limits are cut off and counted
-in `limited_commands`.
+With `control_state_source: "sensors"` or `"estimate"` you don't get the true pose. Angles beyond the limits are
+cut off and counted in `limited_commands`.
+
+### Standing on its own sensors
+
+A real robot doesn't know its true pose; a balance policy needs at least which way is down. Three choices:
+
+| `control_state_source` | The controller gets | Gravity for `onnx_policy` |
+| --- | --- | --- |
+| `truth` (default) | the true trunk pose (`state.trunk`) | exact |
+| `sensors` | only the IMU and joint readings | the accelerometer alone: wrong whenever the trunk accelerates, so at every step |
+| `estimate` | the IMU and joint readings, plus an *estimated* attitude (`state.attitude_xyzw`) | from the estimate |
+
+`estimate` runs an IMU **tilt filter** (`estimation/attitude.py`) on every IMU reading. It turns the gyro, and pulls
+the attitude slowly towards the accelerometer's "up". It uses the accelerometer *averaged* over a short time: single
+readings jump with every footstep (3 to 40 m/s² on the Microduck), but the average points up. Heading (yaw) can't be
+seen from gravity, so it drifts; that doesn't change which way is down. The filter starts at the first reading close to
+1 g and converges fast for its first half second.
+
+| `biped.attitude_filter` | Default | Meaning |
+| --- | --- | --- |
+| `tilt_gain_per_s` | 5.0 | How fast the attitude turns towards the measured up (1/s) |
+| `bias_gain_per_s2` | 0.05 | How fast the gyro bias is learned |
+| `accel_time_constant_s` | 0.3 | Averaging time of the accelerometer (s) |
+| `accel_trust_band_mps2` | 5.0 | The averaged reading is trusted less as it moves this far from 1 g |
+| `startup_s`, `startup_gain_factor` | 0.5, 4.0 | Faster start: for this long, this times the gain and no averaging |
+
+`summary.json.control.attitude_filter` has the settings, counts, the learned gyro bias, and the filter's **tilt error
+against truth** (median, 95th percentile, maximum, in degrees). That error is measured for you; the controller never
+sees the truth.
+
+**Result** (2026-12-25, 15-joint Microduck, velstand told 0.3 m/s forward, mouth closed, 60 s):
+
+| Source | IMU | Falls? | Tilt error, median / 95% |
+| --- | --- | --- | --- |
+| `truth` | perfect | no | – |
+| `sensors` | perfect | yes, at 6.8 s | – |
+| `estimate` | perfect | no | 0.9° / 1.5° |
+| `sensors` | noisy (5 seeds) | yes, all 5 | – |
+| `estimate` | noisy (5 seeds) | no in 4 of 5 | 0.8–2.1° / 1.6–4.8° |
+
+"Noisy" is a cheap MEMS IMU: gyro noise 0.0002 rad/s/√Hz and turn-on bias 0.01 rad/s; accelerometer noise
+0.004 m/s²/√Hz and turn-on bias 0.1 m/s². The largest error, up to 19° (31° with noise), is at the start: the duck
+lands from a few millimetres up, and the filter starts during the landing. The defaults were chosen on this run:
+a slower gain or shorter averaging let it fall.
 
 | `algorithms.controller` | Behaviour |
 | --- | --- |
@@ -126,7 +170,8 @@ A 65 → 15 policy says in its file who moves the mouth (`mouth`):
 - **`velstand` walks slowly, and the motors are not the reason.** Pollen's own rehearsal script (microduck_rl
   `scripts/infer_policy.py`, CPU MuJoCo) walks it just as slowly: 0.135 m/s with simple motors, 0.11 m/s with the
   exact BAM motor model it was trained with (2026-12-25). The sprint policy is the faster walker.
-- With `control_state_source: "sensors"` velstand falls after 2.7 s (2026-10-25).
+- With `control_state_source: "sensors"` velstand falls (2.7 s on the 14-joint model, 2026-10-25; 6.8 s on the
+  15-joint model); with `estimate` it walks ([standing on its own sensors](#standing-on-its-own-sensors)).
 - The object-grasp policy (`pollen-robotics/microduck-object-grasp-v3`, 65 → 15, mouth moved by the policy) runs and
   moves its mouth. Given an object 0.1 m ahead, with no object there, it pecks at the floor and tips over after 9 s.
   This was not compared with Pollen's own simulation.
