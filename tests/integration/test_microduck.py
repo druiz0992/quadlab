@@ -5,6 +5,10 @@ Set ``ROBOTLAB_MICRODUCK_MODEL`` to its MJCF scene, e.g.
 model is not part of this repository (docs/9_bipeds.md). The walking test
 also needs ``ROBOTLAB_MICRODUCK_POLICY`` (``velstand.onnx`` from
 huggingface.co/pollen-robotics/microduck-policies) and onnxruntime.
+
+Both models pass: the one before 2026-12 (14 servos) and the one whose
+mouth is a servo (15). On the second, the 14-joint velstand leaves the
+mouth to be held at its keyframe target.
 """
 
 import json
@@ -34,7 +38,8 @@ def test_microduck_loads_and_runs(tmp_path: Path) -> None:
         )
     )
     assert summary is not None and summary["completed"]
-    assert len(summary["robot"]["joint_names"]) == 14
+    names = summary["robot"]["joint_names"]
+    assert len(names) == 14 or (len(names) == 15 and names[9] == "mouth")
     assert summary["robot"]["model"]["overrides"] == {}
     # Without a balance policy the held STAND pose tips over (phase 3 runs
     # Pollen's policies); the simulation itself stays healthy.
@@ -70,6 +75,10 @@ def test_microduck_stands_and_walks_with_velstand(tmp_path: Path) -> None:
     at = {round(t["sim_time_ns"] * 1e-9, 2): t["position_m"] for t in telemetry}
     # Verified 2026-10-25 (microduck_rl b02fdea, velstand from the policy set
     # at 665ae4e, MuJoCo position actuators): stands still, then walks about
-    # 0.1 m/s for a 0.3 m/s command (Pollen trains with BAM servo models).
+    # 0.1 m/s for a 0.3 m/s command. Pollen's own CPU rehearsal with BAM
+    # servos walks as slowly (2026-12-25, docs/9_bipeds.md). Also verified
+    # 2026-12-25 on the 15-servo model (microduck_rl 5cb94ac).
     assert abs(at[3.0][0]) < 0.01
     assert 0.4 < at[10.0][0] - at[3.0][0] < 1.0
+    held = summary["control"]["controller_summary"]["held_joints"]
+    assert held == ([] if len(summary["robot"]["joint_names"]) == 14 else ["mouth"])

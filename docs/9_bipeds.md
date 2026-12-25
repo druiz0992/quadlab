@@ -83,14 +83,53 @@ A **policy** is a small neural network, trained to walk. `onnx_policy` (`control
 Robotics trained for the Microduck.
 
 It gets 61 numbers (turn rate, direction of gravity, joint angles and speeds, its last action, and the walking command)
-and gives the new joint angles. The policy file must list the same joints in the same order as the robot.
+and gives the new joint angles.
 
-Options: `policy_path`, `action_scale`, and `twist` with `twist_after_s` for a constant walking command without a
-keyboard.
+**Joints are matched by name.** The policy file lists its joints (`joint_names`). Each one must be a joint of the
+robot. Robot joints the policy does not list are *held* at their start-pose target, or at a value you give in
+`held_targets_rad`.
 
-**Result** (2026-10-25, `velstand.onnx`): it stands, and walks without falling, but slowly: 0.1 m/s when told 0.3 m/s,
-and not at all when told 0.15 m/s. The likely reason is the simple motor model; Pollen trained with a more exact one.
-With `control_state_source: "sensors"` it falls after 2.7 s.
+**The mouth.** Since December 2026, the Microduck's mouth is a servo: the model has 15 joints, not 14. Two kinds of
+policy exist, and both run:
+
+| Policy | Inputs → outputs | On the 15-joint model |
+| --- | --- | --- |
+| Before 2026-12 (`velstand.onnx`, the sprint policy) | 61 → 14 | The mouth is held. Pollen's robot holds it closed (−0.087 rad): set `"held_targets_rad": {"mouth": -0.0872664626}` |
+| Since 2026-12 (`layout` `mouth-v1`, e.g. object grasp) | 65 → 15 | The 65th input is the wanted mouth angle, `mouth_command_rad` |
+
+A 65 → 15 policy says in its file who moves the mouth (`mouth`):
+
+- `robot` (the default): the robot's software sets the mouth to `mouth_command_rad`, and the policy's mouth output is
+  ignored, as on the real duck;
+- `policy`: the policy's output moves the mouth.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `policy_path` | – | The `.onnx` file |
+| `action_scale` | from the file, else 1 | target = default pose + scale × output |
+| `twist`, `twist_after_s` | `[0, 0, 0]`, 0 | A constant walking command (forward m/s, left m/s, turn rad/s) without a keyboard, from this time (s) |
+| `held_targets_rad` | `{}` | Targets for joints the policy does not drive, by name (rad) |
+| `mouth_command_rad` | −0.0873 (closed) | Wanted mouth angle, from −0.0873 (closed) to 0.5236 (open) |
+| `mouth_owner` | from the file, else `robot` | Who moves the mouth: `robot` or `policy` |
+
+`summary.json.control.controller_summary` lists the `held_joints`, the `mouth_owner`, and the `observation_width`.
+
+**Results** (told to walk forward from 1 s; speed from 4 s to 12 s):
+
+| Policy | Told 0.15 m/s | Told 0.3 m/s |
+| --- | --- | --- |
+| `velstand.onnx`, 14-joint model | does not walk | 0.13 m/s |
+| `velstand.onnx`, 15-joint model, mouth closed | – | 0.15 m/s |
+| Sprint (`pollen-robotics/microduck-sprint-2m-reference`), 14-joint model | – | 0.24 m/s |
+| Sprint, 15-joint model, mouth closed | – | 0.25 m/s |
+
+- **`velstand` walks slowly, and the motors are not the reason.** Pollen's own rehearsal script (microduck_rl
+  `scripts/infer_policy.py`, CPU MuJoCo) walks it just as slowly: 0.135 m/s with simple motors, 0.11 m/s with the
+  exact BAM motor model it was trained with (2026-12-25). The sprint policy is the faster walker.
+- With `control_state_source: "sensors"` velstand falls after 2.7 s (2026-10-25).
+- The object-grasp policy (`pollen-robotics/microduck-object-grasp-v3`, 65 → 15, mouth moved by the policy) runs and
+  moves its mouth. Given an object 0.1 m ahead, with no object there, it pecks at the floor and tips over after 9 s.
+  This was not compared with Pollen's own simulation.
 
 ## Outputs
 

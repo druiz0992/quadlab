@@ -62,8 +62,10 @@ from this page.
 
 ### Two-legged robots
 
-1. A realistic model of the XL330 servo motor. The Microduck walks at only a
-   third of the commanded speed, and simple motors are the likely reason.
+1. A realistic model of the XL330 servo motor (Pollen's BAM model), to test
+   policies with the motors they were trained with. It does not make
+   `velstand` walk faster: Pollen's own simulation with BAM is as slow
+   ([9 Bipeds](9_bipeds.md#pollens-policies-onnx_policy)).
 2. An attitude filter, so it can stand on its sensors alone.
 3. The distance sensor and the head camera.
 4. A Gymnasium environment for reinforcement learning.
